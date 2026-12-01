@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2, Radar, RefreshCw, ShieldAlert } from "lucide-rea
 import type { LocalToolsStatus } from "@/lib/local-tools-shared";
 import { LocalBoardHealth } from "@/components/local-tools/local-board-health";
 import { CopyLine, LocalSection, Pill } from "@/components/local-tools/local-ui";
+import { LocalDataPanel } from "@/components/local-tools/local-data-panel";
 import { LocalToolLog, LocalToolsLoading, useLocalToolRunner } from "@/components/local-tools/local-tool-runner";
 
 type Tool = { label: string; what: string; ok: (s: LocalToolsStatus) => boolean };
@@ -97,6 +98,8 @@ export function LocalSetupPanel() {
         )}
       </LocalSection>
 
+      <LocalDataPanel id="data" />
+
       <LocalSection id="maintenance" n={13} title="Maintenance" hint="Health, resets, updates">
         <p className="text-xs text-muted">Health checks from a terminal:</p>
         <div className="mt-2 space-y-1.5">
@@ -106,7 +109,8 @@ export function LocalSetupPanel() {
         </div>
         <p className="mt-4 text-xs text-muted">
           After a system update: <code>node update-system.mjs check</code>. If the /local pages disappear after a messy pull:{" "}
-          <code>node local/restore-dashboard-local.mjs</code>.
+          <code>node local/restore-dashboard-local.mjs</code>. Full list of files each stage creates + every clear
+          command: <a href="#data" className="text-brand hover:underline">Data created & how to clear it</a> above.
         </p>
 
         <div className="mt-5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
@@ -116,6 +120,7 @@ export function LocalSetupPanel() {
           </div>
           <p className="mt-1 text-xs text-muted">
             Each asks for confirmation and backs up first. Prefer parking jobs in Pipeline over wiping history.
+            Granular CLI lines (history-only, reports-only, reset-all, …) are in the Data section.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
@@ -166,6 +171,13 @@ export function LocalSetupPanel() {
             >
               Clean liveness temp files
             </button>
+          </div>
+          <div className="mt-3">
+            <p className="mb-1 text-xs text-muted">
+              Nuclear (discovery + evaluations + <code>output/</code> PDFs; keeps cv.md / profile / logins / jds):
+            </p>
+            <CopyLine text="node local/reset-all.mjs --yes" />
+            <p className="mt-1.5 text-[11px] text-faint">Skip PDFs: <code>--keep-output</code>. CVs only: <code>find output -type f ! -name &apos;.gitkeep&apos; -delete</code></p>
           </div>
         </div>
       </LocalSection>

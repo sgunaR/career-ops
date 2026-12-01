@@ -39,6 +39,12 @@ if (declaredFormats.length >= 3 && ['html', 'latex', 'text'].every((f) => declar
   fail(`config/profile.example.yml no longer declares html/latex/text for cv.output_format (found: ${declaredFormats.join(', ') || 'none'})`);
 }
 
+if (declaredFormats.includes('both')) {
+  pass('config/profile.example.yml also declares cv.output_format "both"');
+} else {
+  fail('config/profile.example.yml missing cv.output_format "both" (html+latex)');
+}
+
 // Each non-default value routes to its own mode file; anything else is the
 // default HTML/PDF route. Asserting only that all three names appear somewhere
 // is too weak: swapping `"latex"` → `modes/text.md` and `"text"` →
@@ -47,6 +53,7 @@ if (declaredFormats.length >= 3 && ['html', 'latex', 'text'].every((f) => declar
 const routes = [
   { label: '"latex"', cue: /"latex"/, mode: 'modes/latex.md' },
   { label: '"text"', cue: /"text"/, mode: 'modes/text.md' },
+  { label: '"both"', cue: /"both"/, mode: 'modes/pdf.md' }, // first of pdf then latex
   { label: 'default', cue: /otherwise/i, mode: 'modes/pdf.md' },
 ];
 
@@ -66,11 +73,17 @@ const mispairings = (block) => routes
 const step3 = autoPipeline.split(/^## Step 3\b/m)[1]?.split(/^## /m)[0] ?? '';
 const step3Mispaired = mispairings(step3);
 
-if (step3.includes('cv.output_format') && step3Mispaired.length === 0) {
-  pass('modes/auto-pipeline.md Step 3 routes latex → latex.md, text → text.md, default → pdf.md');
+const bothBlockHasLatex = /"both"[\s\S]{0,400}modes\/latex\.md/.test(step3);
+
+if (step3.includes('cv.output_format') && step3Mispaired.length === 0 && bothBlockHasLatex) {
+  pass('modes/auto-pipeline.md Step 3 routes latex → latex.md, text → text.md, both → pdf.md+latex.md, default → pdf.md');
 } else {
   fail(`modes/auto-pipeline.md Step 3 is no longer the routing rule (${
-    [step3.includes('cv.output_format') ? null : 'missing cv.output_format', ...step3Mispaired]
+    [
+      step3.includes('cv.output_format') ? null : 'missing cv.output_format',
+      bothBlockHasLatex ? null : 'both route missing latex.md follow-up',
+      ...step3Mispaired,
+    ]
       .filter(Boolean).join('; ')
   })`);
 }

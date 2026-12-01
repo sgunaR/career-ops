@@ -178,6 +178,7 @@ reports/*-RESERVED.md
 # which is a later pattern and therefore wins.
 applications.md
 follow-ups.md
+network.md
 
 # The tracker's derived SQLite index (tracker.mjs, #918). It sits beside the
 # tracker markdown, so on the standard layout it lands in data/ and is already

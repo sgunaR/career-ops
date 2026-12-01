@@ -112,19 +112,19 @@ language:
 spend_tier: standard
 
 cv:
-  # latex routes auto-pipeline at modes/latex.md. The dashboard and that mode
-  # both compile local/cv-template.smallcaps.tex when it is present.
-  # Seed: node templates/cv-smallcaps/bootstrap.mjs (hard max 2 pages via make-cv).
+  # Auto-CV after evaluation (when score >= auto_pdf_score_threshold) + /career-ops pdf.
+  #   html  — HTML template → PDF (modes/pdf.md) — default for ATS / boards
+  #   latex — LaTeX / smallcaps PDF (modes/latex.md; local/make-cv.mjs if smallcaps seeded)
+  #   both  — generate html PDF and latex PDF for the same keeper
+  #   text  — tailored markdown only (modes/text.md) — never a PDF
+  # smallcaps LaTeX is the house style (local/cv-template.smallcaps.tex via make-cv.mjs).
+  # Was "html" (default ATS template) — that is why pipeline auto-CVs looked like the old format.
   output_format: "latex"
   # (Optional) Canva resume design ID for visual CV generation via /career-ops pdf.
   # Find it in your Canva design URL: https://www.canva.com/design/DAxxxxxxx/...
   # The ID starts with "D" and is 11 characters long.
   # canva_resume_design_id: "DAxxxxxxxxx"
-  # Which CV template to use by default. Value is the kebab-case name of a file
-  # in templates/ named cv-template.<name>.html (e.g. "modern" ->
-  # templates/cv-template.modern.html). Leave unset/commented to use the built-in
-  # templates/cv-template.html. You can also pick per-generation just by asking
-  # (e.g. "use the modern template").
+  # HTML template name (only used when output_format is html or both).
   # template: modern
 
 # ── Culture Screen ───────────────────────────────────────────────────────────
@@ -243,8 +243,8 @@ contact_preferences:
 # leave the rest report-only — those can still be produced on demand via
 # `/career-ops pdf {company-slug}`. Fractional thresholds work (e.g. 3.5 —
 # half-point scores like 3.5/5 occur in evaluations). Set it to 0 to
-# generate a PDF for every offer.
-# auto_pdf_score_threshold: 4.0
+# generate a PDF for every offer. Format of that auto CV = cv.output_format.
+auto_pdf_score_threshold: 4.0
 
 # ── Re-apply Cooldown Windows ──────────────────────────────────────────────
 #

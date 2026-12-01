@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
 import { PHASES, STEPS } from "@/lib/local-workflow";
 import { CopyLine } from "@/components/local-tools/local-ui";
+import { LocalDataPanel } from "@/components/local-tools/local-data-panel";
 import { LocalToolsLoading, useLocalToolRunner } from "@/components/local-tools/local-tool-runner";
 
 /** The landing page: the whole flow in order, with a way into every step. */
@@ -94,10 +95,14 @@ export function LocalGuidePanel() {
         );
       })}
 
+      <LocalDataPanel id="data" />
+
       <p className="text-xs text-faint">
         Optional: the <Link href="/local/companies" className="text-muted underline-offset-2 hover:underline">company
         directory</Link> lists every employer your scans have seen so you can target them on purpose. The written
-        version of this guide is <code className="text-muted">docs/portal-expansion-plan.md</code>.
+        version of this guide is <code className="text-muted">docs/portal-expansion-plan.md</code>. Same data map:
+        jump to <Link href="/local#data" className="text-muted underline-offset-2 hover:underline">#data</Link> or{" "}
+        <Link href="/local/setup#data" className="text-muted underline-offset-2 hover:underline">Setup → Data</Link>.
       </p>
     </div>
   );

@@ -37,8 +37,12 @@ test("smallcaps pdf prompt asks for the JSON house style, not the HTML template"
   });
   assert.match(prompt, /<<cv-json>>/);
   assert.match(prompt, /local\/cv-template\.smallcaps\.tex/);
+  assert.match(prompt, /local\/cv-payload-base\.json/);
+  assert.match(prompt, /Keep every experience bullet/);
+  assert.match(prompt, /never cv-full-stack\.md \/ cv-sap-btp-cpi\.md/);
   assert.match(prompt, /Do NOT save or edit any file/i);
   assert.doesNotMatch(prompt, /<<cv-html/);
+  assert.doesNotMatch(prompt, /archetype CV the JD title selects/);
   assert.equal(prompt.match(/VERDICT:/g).length, 1);
 });
 

@@ -87,12 +87,12 @@ export const STEPS: WorkflowStep[] = [
   {
     n: 8,
     title: "Generate the CV",
-    blurb: "Two base CVs, picked by the JD title (SAP anywhere in it → SAP CV, otherwise → Full Stack). Ask in chat for one or several at once; the CLI lines are real, working examples for each archetype.",
+    blurb: "Auto-CV when score ≥ auto_pdf_score_threshold. Format from config/profile.yml → cv.output_format (html | latex | both | text). SAP titles lead with SAP bullets; software/AI with Full-Stack/AI.",
     href: "/local/apply#cv",
     phase: "apply",
-    cli: "node local/make-cv.mjs local/cv-payload-sap.example.json --company acme --jd jds/acme-role.md --keywords \"keyword1,keyword2\"",
-    cliAlt: { label: "Full Stack archetype (no SAP mention in the JD title)", command: "node local/make-cv.mjs local/cv-payload-fullstack.example.json --company acme --jd jds/acme-role.md --keywords \"keyword1,keyword2\"" },
-    chat: "Generate LaTeX CVs for reports 30, 35 and 38",
+    cli: "grep -A2 '^cv:' config/profile.yml | head -5",
+    cliAlt: { label: "Force one off in chat", command: "/career-ops pdf" },
+    chat: "Generate CV for report NNN (use cv.output_format from profile.yml)",
   },
   {
     n: 9,

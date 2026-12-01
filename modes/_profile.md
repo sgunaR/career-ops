@@ -29,7 +29,9 @@ Tailored PDFs still reorder and rephrase bullets for the JD, but every claim mus
 | LinkedIn Easy Apply / Featured | Same `cv.md` / PDF — one document for FS, Software, AI, and SAP roles |
 | Per-JD tailored PDF | Always built from `cv.md`; reorder for JD focus |
 
-**Experience band:** ~**2.5 years** total. Prefer Mid / Software Engineer titles; do not over-claim Staff/Senior (5+ YOE) fit unless the JD is clearly 2–4 YOE Mid.
+**Experience band:** ~**2.5 years** actual. Prefer Mid / Software Engineer titles.
+
+**YOE shortlist rule (pipeline / triage — 2026-10-28):** keep and evaluate roles whose stated experience requirement is **up to 4 years** (e.g. 0–3, 1–4, 2–4, “3+ years”, “up to 4 years”). Do **not** pre-screen-skip those just because your CV shows ~2.5. Still be honest in the score (note the stretch when the JD wants 3–4). **Pre-screen skip** when the JD hard-requires **5+ years** (5+, 6+, 8+, etc.), or when the title is Staff / Principal / Director / Architect — unless the user overrides.
 
 ## Your Adaptive Framing
 
@@ -56,21 +58,37 @@ Portfolio: https://sguna.dev — offer in applications for full-stack, backend, 
 
 ## Your Comp Targets
 
-**General guidance:**
-- Use WebSearch for current market data (Glassdoor, Levels.fyi, Blind)
-- Frame by role title, not by skills
-- Contractor rates are typically 30-50% higher than employee base
+**Numbers (from `config/profile.yml`, annual CTC, INR):**
+- **Target band:** ₹9,00,000 – ₹13,00,000
+- **Walk-away floor:** ₹9,00,000 — below this, FAIL the offer in evaluation regardless of other signals
+- **Preferred:** ₹13L+ when the role is a clean archetype-1 (SAP BTP/CPI) or archetype-2 (Full Stack + Applied AI) hit
+- **Currency framing:** always quote **INR CTC** for India employers; for USD/EUR remote, convert and still anchor to the ₹9L floor equivalent before accepting a discount narrative
+
+**How to talk about it:**
+- Frame by role title (SAP BTP/CPI Consultant vs Full Stack / AI Engineer), not by a laundry list of tools
+- Prefer total CTC (base + bonus + benefits) over base alone; ask how variable pay is measured
+- Contractor / consulting day-rate asks: typically price 30–50% above the equivalent employee base for the same scope
+- Cross-check India mid-level band with current market data (AmbitionBox, Levels.fyi India, Blind, Glassdoor) before locking a counter
 
 ## Your Negotiation Scripts
 
-**Salary expectations:**
-> "Based on market data for this role, I'm targeting [RANGE from profile.yml]. I'm flexible on structure -- what matters is the total package and the opportunity."
+**Salary expectations (India / INR):**
+> "For this role I'm targeting ₹9–13 LPA CTC, depending on scope and the full package. I'm flexible on how it's structured — base vs variable — as long as total compensation lands in that band and the work matches what I've been delivering on SAP BTP/CPI and full-stack / applied AI."
 
-**Geographic discount pushback:**
-> "The roles I'm competitive for are output-based, not location-based. My track record doesn't change based on postal code."
+**Early-screen / form answer (short):**
+> "My expectation is in the ₹9–13 LPA CTC range for a mid-level role based in Hyderabad / India-remote. Happy to align once we've talked through scope and the full offer components."
 
-**When offered below target:**
-> "I'm comparing with opportunities in the [higher range]. I'm drawn to [company] because of [reason]. Can we explore [target]?"
+**Geographic / "Hyderabad discount" pushback:**
+> "I'm based in Hyderabad and open to remote, hybrid, or on-site. The work I ship — integration delivery, production AI services, cloud ownership — isn't priced by postal code. I'd rather align on scope and impact, then land total CTC in the ₹9–13L band."
+
+**When offered below the ₹9L floor:**
+> "I appreciate the offer. My walk-away for a full-time mid-level role is ₹9 LPA CTC, and I'm currently comparing opportunities in the ₹9–13L range. I'm genuinely interested in [company] because of [reason]. Can we get total compensation to at least ₹9L, ideally closer to ₹[target within band]?"
+
+**When offered inside the band but below preferred (e.g. ₹9–10L on a strong fit):**
+> "₹[offer] works as a starting point. Given the scope — [1–2 JD-matched proof points from cv.md] — I'd like to explore ₹[ask toward ₹12–13L] CTC or an equivalent mix of base, joining bonus, and clear variable. Is there room to move?"
+
+**Remote international (USD/EUR) — protect the floor:**
+> "I'm open to global remote from India (IST overlap as needed). Converting my India band, I need the total package to clear roughly ₹9L equivalent after tax/currency reality — I'm targeting toward the upper end when the role is a strong full-stack or SAP integration match. What range are you working with for this seat?"
 
 ## Your Location Policy
 

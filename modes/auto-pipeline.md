@@ -59,11 +59,14 @@ Include Block G in the saved report. Add **URL:** {url} and **Legitimacy:** {tie
 
 ## Step 3 — Generate PDF
 
-Read `config/profile.yml`. Check `cv.output_format`:
+Only when the evaluation score is **≥ `auto_pdf_score_threshold`** in `config/profile.yml` (default **3.0** if the key is absent; this profile often uses **4.0**). Below the threshold: skip CV generation, mark tracker PDF ❌, and continue — the candidate can still run `/career-ops pdf` later.
 
-- If `"latex"`, execute the full pipeline from `modes/latex.md`
+Read `config/profile.yml`. Check `cv.output_format` (controls *which* artifact(s), not whether the score gate applies):
+
+- If `"latex"`, execute the full pipeline from `modes/latex.md` (use `local/make-cv.mjs` / smallcaps when `local/cv-template.smallcaps.tex` exists)
 - If `"text"`, execute the full pipeline from `modes/text.md`
-- Otherwise (default), execute the full pipeline from `modes/pdf.md`
+- If `"both"`, execute `modes/pdf.md` **and** `modes/latex.md` for the same offer (HTML PDF is the tracker PDF column; LaTeX is an extra artifact under `output/`)
+- Otherwise (default `"html"`), execute the full pipeline from `modes/pdf.md`
 
 ## Step 4 — Draft Application Answers (only if score >= 4.5)
 

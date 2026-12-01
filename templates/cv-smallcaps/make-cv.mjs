@@ -15,7 +15,9 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
+import { cvCompletenessIssues } from '../lib/cv-completeness.mjs';
 
+// After bootstrap this file lives in local/; ROOT is the career-ops repo.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : dflt; };
@@ -51,6 +53,19 @@ if (existsSync(cvPath) && statSync(cvPath).mtimeMs > statSync(resolve(payloadPat
   console.error(report.warning);
 }
 const fail = (stage, detail) => { console.log(JSON.stringify({ ...report, failedAt: stage, detail }, null, 2)); process.exit(1); };
+
+// 0. completeness: every employer + every experience bullet from cv.md (blocks abbreviated HTML payloads).
+// Skill-token gaps are warnings only — board ATS CVs intentionally keep a lean 5–15 skill list.
+if (existsSync(cvPath)) {
+  const all = cvCompletenessIssues(readFileSync(cvPath, 'utf-8'), payload, keywords);
+  const blocking = all.filter((i) => /bullets|Missing employer/i.test(i));
+  const skillWarn = all.filter((i) => !/bullets|Missing employer/i.test(i));
+  report.completenessIssues = blocking;
+  if (skillWarn.length) report.completenessSkillWarnings = skillWarn.slice(0, 12);
+  if (blocking.length) {
+    fail('completeness', blocking.slice(0, 20));
+  }
+}
 
 // 1. build
 let r = run('node', ['local/build-cv-smallcaps.mjs', payloadPath, report.tex]);

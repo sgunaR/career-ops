@@ -538,14 +538,23 @@ node local/audit-outside.mjs --only "Top Startups"       # one source
 
 For each source it prints the transport (API / RSS / HTML: none use a browser), the funnel (raw → title → location → keepers), data quality (dates, duplicates, missing locations, bad URLs) and flags what to fix, including listings that are region-locked (e.g. "United States | Remote"). Read-only: nothing is written to your pipeline.
 
-**Resets** (each backs up first; run with `--dry-run` to preview):
+**Resets** (each backs up first; run with `--dry-run` to preview). Full inventory of what each stage writes + every clear command: web **`/local#data`** (also `/local/setup#data`).
 
 | To reset | Command |
 |---|---|
 | Just the Pending list | `node local/reset-scan-inbox.mjs --yes --pipeline-only` |
+| Scan history only (dedup) | `node local/reset-scan-inbox.mjs --yes --history-only` |
+| Scan-run counters only | `node local/reset-scan-inbox.mjs --yes --runs-only` |
 | Whole discovery inbox + scan history | `node local/reset-scan-inbox.mjs --yes` |
+| Reports only | `node local/reset-evaluations.mjs --yes --reports-only` |
+| Tracker only | `node local/reset-evaluations.mjs --yes --tracker-only` |
 | Reports + tracker (evaluations) | `node local/reset-evaluations.mjs --yes` |
-| Throw-away liveness lists | `node local/clean-liveness-temps.mjs --yes` |
+| + tracker-additions + `output/` PDFs | `node local/reset-evaluations.mjs --yes --also-tracker-additions --also-output` |
+| **Everything operational** (discovery + evaluations + `output/` PDFs) | `node local/reset-all.mjs --yes` |
+| Generated CVs only (`output/`) | `find output -type f ! -name '.gitkeep' -delete` |
+| Throw-away liveness lists | `node local/reset-scan-inbox.mjs --yes --liveness-temps-only` |
+
+`reset-all` clears `output/` by default (use `--keep-output` to skip). It still keeps `cv.md`, profile, portals, `jds/`, board logins (`.browser-data`), and interview-prep. CV generation default is **HTML → PDF** (`modes/pdf.md`), not LaTeX.
 
 **After `git pull` / system update:** `node update-system.mjs check`. Your `local/`, `cv.md`, `profile.yml`, `portals.yml`, `data/` and `modes/_*.md` are never touched. If the web `/local` pages disappear after a messy pull: `node local/restore-dashboard-local.mjs`. Re-run `node templates/cv-smallcaps/bootstrap.mjs` and/or `node templates/india-scan/bootstrap.mjs` after upstream seed updates (india-scan keeps your `config.yml`; smallcaps refreshes runners/template and keeps existing example payloads).
 
@@ -585,13 +594,19 @@ Full regression lanes and the run log: [`portal-expansion-reference.md` §11](po
 
 ## Where things live
 
+Live map on the web: **`/local#data`**. Same content is coded in `web/src/lib/local-data-inventory.ts`.
+
 | What | File |
 |---|---|
 | Who you are, targeting, comp, notice period | `config/profile.yml`, `modes/_profile.md` |
-| House rules (CV style, batch cap, 4.0 gate) | `modes/_custom.md` |
-| Canonical CV | `cv.md` (variants: `cv-sap-btp-cpi.md`, `cv-full-stack.md` — DevOps folded into the latter 2026-09-27) |
+| House rules (CV style, batch cap, 4.0 gate, India Chrome-profile extract) | `modes/_custom.md` |
+| Canonical CV | `cv.md` |
 | What discovery is allowed to keep | `portals.yml` (`title_filter`, `location_filter`, `max_posting_age_hours` / `priority_posting_age_hours`, `tracked_companies`) |
 | India search keywords / cities | `local/india-scan/config.yml` |
-| Inbox / history / tracker | `data/pipeline.md`, `data/scan-history.tsv`, `data/applications.md` |
-| Evaluations / CVs | `reports/`, `output/` |
+| India board logins (Chrome profile) | `local/india-scan/.browser-data/` |
+| Inbox / history / run counters | `data/pipeline.md`, `data/scan-history.tsv`, `data/scan-runs.tsv` |
+| Parsed JDs | `jds/` |
+| Evaluations / tracker / merge TSVs | `reports/`, `data/applications.md`, `batch/tracker-additions/` |
+| Tailored CVs | `output/`, `local/cv-payload-*.json`, `data/pdf-index.tsv` |
+| Follow-ups / status ledger / company directory | `data/follow-ups.md`, `data/status-log.tsv`, `data/companies.tsv` |
 | Your tooling (gitignored, pull-safe) | `local/` |
