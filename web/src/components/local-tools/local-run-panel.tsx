@@ -111,7 +111,7 @@ export function LocalRunPanel() {
       buttons: (
         <>
           {btn(status.scanCareer, "SAP career page", () => void scan("scan-career", { companies: ["SAP"], maxPages: 1 }), true)}
-          <Link href="/local/outside-india#career-pages" className="rounded-full border border-border px-4 py-2 text-sm hover:border-brand/40">
+          <Link href="/local/careers" className="rounded-full border border-border px-4 py-2 text-sm hover:border-brand/40">
             Other companies…
           </Link>
         </>

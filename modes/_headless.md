@@ -6,6 +6,7 @@ Headless worker command per CLI:
 
 | CLI | Command |
 |-----|---------|
+| Cursor Agent | `cursor agent -p "prompt"` |
 | Antigravity CLI | `agy -p "prompt"` |
 | Claude Code | `claude -p "prompt"` |
 | Codex | `codex exec "prompt"` |

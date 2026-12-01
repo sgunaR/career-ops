@@ -72,7 +72,7 @@ test("Assessment history never becomes an interview or offer after rebasing main
 });
 
 test("one view resolver selects all four views and defaults unknown values", () => {
-  for (const view of ["progress", "insights", "search-stats", "calendar"]) {
+  for (const view of ["progress", "insights", "search-stats", "calendar", "market"]) {
     assert.equal(resolveAnalyticsView(view), view);
     assert.equal(resolveAnalyticsView([view, "bogus"]), view);
   }

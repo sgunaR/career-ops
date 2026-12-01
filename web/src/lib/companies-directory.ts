@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { careerOpsRoot } from "@/lib/career-ops";
+import { isJunkEmployerName } from "@/lib/companies-labels.mjs";
 
 export type CompanyKind = "product" | "services" | "startup" | "mixed" | "unknown";
 export type SapRole = "sap_partner_si" | "unknown";
@@ -22,7 +23,14 @@ export type CompanyRow = {
 export type CompaniesDirectory = {
   path: string;
   exists: boolean;
+  /** Non-junk rows (what the UI lists). */
   total: number;
+  /** Rows with a real kind (not unclassified). */
+  classified: number;
+  /** Real employers still awaiting kind (AI/heuristics). */
+  unclassified: number;
+  /** Placeholder / aggregator noise dropped from the UI. */
+  junkExcluded: number;
   byKind: Record<string, number>;
   bySap: Record<string, number>;
   companies: CompanyRow[];
@@ -41,6 +49,9 @@ export function readCompaniesDirectory(): CompaniesDirectory {
     path: file,
     exists: false,
     total: 0,
+    classified: 0,
+    unclassified: 0,
+    junkExcluded: 0,
     byKind: {},
     bySap: {},
     companies: [],
@@ -65,9 +76,15 @@ export function readCompaniesDirectory(): CompaniesDirectory {
       sample_titles: c[8] || "",
       notes: c[9] || "",
     };
+    if (isJunkEmployerName(row.display_name) || row.company_key === "?") {
+      out.junkExcluded += 1;
+      continue;
+    }
     out.companies.push(row);
     out.byKind[row.company_kind] = (out.byKind[row.company_kind] || 0) + 1;
     out.bySap[row.sap_role] = (out.bySap[row.sap_role] || 0) + 1;
+    if (row.company_kind === "unknown") out.unclassified += 1;
+    else out.classified += 1;
   }
 
   out.companies.sort((a, b) => a.display_name.localeCompare(b.display_name));

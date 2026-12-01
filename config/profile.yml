@@ -29,6 +29,7 @@ target_roles:
   primary:
     - "SAP Consultant (SAP BTP & CPI)"
     - "Full Stack Engineer (Applied AI + DevOps)"
+    - "DevOps / Platform / Cloud Engineer"
   # Total professional experience (approx.) — used for YOE framing in evals
   years_experience: 2.5
   # Archetypes help the evaluation system score fit
@@ -37,6 +38,9 @@ target_roles:
       level: "Mid"
       fit: "primary"        # primary = dream role, secondary = good fit, adjacent = stretch
     - name: "Full Stack Engineer (Applied AI + DevOps)"
+      level: "Mid"
+      fit: "primary"
+    - name: "DevOps / Platform / Cloud Engineer"
       level: "Mid"
       fit: "primary"
 

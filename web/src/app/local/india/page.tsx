@@ -1,9 +1,12 @@
+import { ScrapeMarketTeaser } from "@/components/analytics/scrape-market-panel";
 import { LocalPageShell } from "@/components/local-tools/local-page-shell";
 import { LocalIndiaPanel } from "@/components/local-tools/local-india-panel";
+import { readScrapeMarketStats } from "@/lib/scrape-market-server";
 
 export const dynamic = "force-dynamic";
 
 export default function LocalIndiaPage() {
+  const marketStats = readScrapeMarketStats("india");
   return (
     <LocalPageShell
       eyebrow="Step 3 of 13"
@@ -11,6 +14,9 @@ export default function LocalIndiaPage() {
       description="Naukri, LinkedIn, Peerlist, Cutshort, Hirist, Instahyre, foundit, Indeed India and Wellfound. Free browser scrapers, no AI."
     >
       <LocalIndiaPanel />
+      <div className="mt-6">
+        <ScrapeMarketTeaser metrics={marketStats} />
+      </div>
     </LocalPageShell>
   );
 }

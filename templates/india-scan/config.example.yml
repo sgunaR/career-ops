@@ -15,12 +15,20 @@ boards:
   - wellfound
 
 # Search keyword sets — one search per keyword group per board.
+# Copy shape to local/india-scan/config.yml; keep SAP + DevOps + FS/Software balanced.
 keywords:
-  - - backend engineer
+  - - full stack engineer
+  - - full stack developer
   - - software engineer
+  - - backend engineer
+  - - devops engineer
+  - - platform engineer
+  - - cloud engineer
   - - ai engineer
-  - - sap btp
-  - - sap cpi
+  - - sap btp developer
+  - - sap btp consultant
+  - - sap cpi consultant
+  - - sap integration suite
 
 max_pages: 2   # default pages per keyword (override with --max-pages N; same idea as job-hunt-ai)
 fetch_full_details: false

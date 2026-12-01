@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { codexStreamArgs, isFatalClaudeStderr, isFatalCodexStderr, isFatalKimiStderr, kimiStreamArgs, parseClaudeEvent, parseCodexEvent, parseGrokEvent, parseKimiEvent } from "./run-cli-support.mjs";
+import { codexStreamArgs, cursorStreamArgs, isFatalClaudeStderr, isFatalCodexStderr, isFatalCursorStderr, isFatalKimiStderr, kimiStreamArgs, parseClaudeEvent, parseCodexEvent, parseCursorEvent, parseGrokEvent, parseKimiEvent } from "./run-cli-support.mjs";
 import { installedCliIds, pickUsableCli } from "./cli-pick.mjs";
 import { careerOpsRoot } from "./career-ops";
 import { readRememberedCli } from "./remembered-cli.mjs";
@@ -60,6 +60,17 @@ export type CliSpec = {
  * lives in a comment is a rule the next contributor may never read.
  */
 export const KNOWN: CliSpec[] = [
+  {
+    id: "cursor",
+    name: "Cursor Agent",
+    bin: "cursor",
+    run: "cursor agent -p",
+    url: "https://cursor.com/docs/cli/agent",
+    args: (p) => ["agent", "-p", p],
+    streamArgs: cursorStreamArgs,
+    parseEvent: parseCursorEvent,
+    stderrIsFatal: isFatalCursorStderr,
+  },
   { id: "claude", name: "Claude Code", bin: "claude", run: "claude -p", url: "https://claude.ai/code", args: (p) => ["-p", p], parseEvent: parseClaudeEvent, stderrIsFatal: isFatalClaudeStderr },
   { id: "codex", name: "Codex", bin: "codex", run: "codex exec", url: "https://github.com/openai/codex", args: (p) => ["exec", p], streamArgs: codexStreamArgs, parseEvent: parseCodexEvent, stderrIsFatal: isFatalCodexStderr },
   { id: "gemini", name: "Gemini CLI", bin: "gemini", run: "gemini -p", url: "https://github.com/google-gemini/gemini-cli", args: (p) => ["-p", p] },
@@ -88,6 +99,8 @@ function searchDirs(): string[] {
     path.join(home, ".deno/bin"),
     path.join(home, ".kimi-code/bin"),
     path.join(home, ".opencode/bin"),
+    path.join(home, ".local/bin"),
+    "/Applications/Cursor.app/Contents/Resources/app/bin",
     "/opt/homebrew/bin",
     "/usr/local/bin",
     "/usr/bin",

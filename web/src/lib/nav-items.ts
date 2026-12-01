@@ -1,4 +1,22 @@
-import { LayoutDashboard, Compass, ListChecks, Send, Radar, BarChart3, FileText, Files, Settings, CalendarClock, MapPinned, Coins, GitPullRequest, GraduationCap, Users, FolderOpen } from "lucide-react";
+import {
+  LayoutDashboard,
+  Compass,
+  ListChecks,
+  Send,
+  Radar,
+  BarChart3,
+  FileText,
+  Files,
+  Settings,
+  CalendarClock,
+  MapPinned,
+  Building2,
+  Coins,
+  GitPullRequest,
+  GraduationCap,
+  Users,
+  FolderOpen,
+} from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 
 // Single source of truth for the app's primary destinations — shared by the
@@ -15,6 +33,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/explore", label: "Explore", icon: Compass, chip: "New" },
   // Pull-safe India/SAP wrappers under gitignored local/ — additive route only.
   { href: "/local", label: "Local", icon: MapPinned },
+  { href: "/local/companies", label: "Companies", icon: Building2 },
   { href: "/scheduled-scans", label: "Scheduled scans", icon: CalendarClock },
   { href: "/pipeline", label: "Pipeline", icon: ListChecks },
   { href: "/network", label: "Network", icon: Users },
@@ -35,6 +54,21 @@ export function visibleNavItems(followupsEnabled: boolean): NavItem[] {
   return followupsEnabled ? NAV_ITEMS : NAV_ITEMS.filter((item) => item.href !== "/followups");
 }
 
+/** /local routes that use their own app-nav entry, not the Local guide highlight. */
+const LOCAL_STANDALONE = ["/local/companies"] as const;
+
+function isLocalGuidePath(pathname: string) {
+  return (
+    pathname === "/local" ||
+    (pathname.startsWith("/local/") && !LOCAL_STANDALONE.some((p) => pathname === p || pathname.startsWith(`${p}/`)))
+  );
+}
+
 export function isActivePath(href: string, pathname: string): boolean {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  if (href === "/") return pathname === "/";
+  if (href === "/local") return isLocalGuidePath(pathname);
+  for (const prefix of LOCAL_STANDALONE) {
+    if (href === prefix) return pathname === prefix || pathname.startsWith(`${prefix}/`);
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
 }

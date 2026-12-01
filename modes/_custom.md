@@ -8,6 +8,7 @@
 ## House Rules
 
 - Prefer Cursor Agent on this repo for evaluations (Cursor Pro + Auto). Do not route the main workflow through OpenCode/OpenRouter unless I ask.
+- **No Gemini for pipeline:** do not use `gemini-eval.mjs` or `GEMINI_API_KEY` for inbox drain or bulk scoring — I only pay for Cursor. Prep scripts (`local/pipeline-drain.mjs`) may extract JDs only; A–G reports + PDFs run via `/career-ops pipeline` in Cursor.
 - **Pipeline waves:** process Pending in waves of **~20** URLs at a time (context + cost stay sane). When a wave finishes, **immediately start the next wave** until Pending is empty — do not stop after one wave unless I say stop. I may still trim the inbox by hand before a run.
 - **Single CV (2026-10-20):** always use **`cv.md`** for Full-Stack, Software Engineer, Backend, AI Engineer, SAP BTP, SAP CPI Consultant, and hybrids. Never pick `cv-full-stack.md` or `cv-sap-btp-cpi.md` for new PDFs or board uploads (those files are retired). Tailor by reordering/rephrasing from `cv.md` only — lead with SAP bullets for SAP titles, Full-Stack/AI bullets for software/AI titles. Never "Track A/B" labels.
 - **Board + LinkedIn uploads:** Hirist / Instahyre / Naukri / LinkedIn → same `cv.md` (or PDF built from it).
@@ -111,10 +112,10 @@ node local/reset-evaluations.mjs --yes    # optional: wipe reports + tracker (ke
 node local/india-scan/run.mjs --login naukri
 node local/india-scan/run.mjs --login linkedin
 
-# Daily: India first, then full remote + SAP
-node local/india-scan/run.mjs --board naukri --max-pages 1
-# Optional: node local/india-scan/run.mjs --board peerlist --max-pages 1
-# Optional: node local/india-scan/run.mjs --board wellfound --max-pages 1
+# Daily: India first (audit 2026-12-01: naukri+instahyre+cutshort ≈ 65% kept; LinkedIn/Wellfound/Peerlist throttled by 24h age + rate limits)
+node local/india-scan/run.mjs --boards naukri,instahyre,cutshort --max-pages 1
+# Full rotation: node local/india-scan/run.mjs --all --max-pages 1  (see local/india-scan/title-coverage-report.md)
+# Optional slow boards: peerlist, wellfound, linkedin — after primary trio
 npm run scan
 
 # Review data/pipeline.md  |  web UI: cd web && npm run dev
@@ -127,7 +128,7 @@ npm run scan
 4. `/career-ops pipeline` only for picks (paid step).
 5. Keepers → pdf → apply assist → email/contacto → `set-status Applied`.
 
-Filters: Full Stack / Backend / AI / SAP BTP–CPI via `portals.yml` + india-scan keywords. YOE/skills still need `/career-ops pipeline`.
+Filters: **balanced** title_filter + india-scan keywords — Full Stack (developer/engineer variants), Software/Backend, DevOps/Platform/Cloud/SRE, AI, and **SAP BTP/CPI** (consultant **and** developer spellings). See `portals.yml` `title_filter` and `local/india-scan/config.yml`. YOE/skills still need `/career-ops pipeline`.
 
 ### company-careers
 

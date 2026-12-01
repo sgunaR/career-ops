@@ -219,25 +219,51 @@ max_posting_age_days: 45
 
 title_filter:
   positive:
-    # Target titles: Full Stack · Backend · AI · SAP BTP Developer/Consultant · SAP CPI Consultant
+    # Full Stack / Software — spelling & board variants (match if ANY positive hits)
     - "Full Stack"
     - "Full-Stack"
     - "Fullstack"
-    - "Backend"
-    - "Back-End"
+    - "Full Stack Developer"
+    - "Full Stack Engineer"
+    - "Fullstack Developer"
+    - "Fullstack Engineer"
     - "Software Engineer"
     - "Software Developer"
+    - "Application Developer"
+    - "Backend"
+    - "Back-End"
+    - "Back End"
+    # AI / applied (keep alongside SAP & infra — not AI-only discovery)
     - "AI Engineer"
     - "AI Developer"
+    - "Applied AI"
     - "LLM"
     - "GenAI"
     - "Generative AI"
     - "Machine Learning Engineer"
     - "MCP"
+    # DevOps / platform / cloud / infrastructure
+    - "DevOps"
+    - "Dev Ops"
+    - "SRE"
+    - "Site Reliability"
+    - "Platform Engineer"
+    - "Cloud Engineer"
+    - "Cloud DevOps"
+    - "Infrastructure Engineer"
+    - "Release Engineer"
+    - "Build Engineer"
+    - "CI/CD"
+    - "Kubernetes"
+    - "Terraform"
+    # SAP BTP / CPI / Integration Suite — consultant AND developer titles
     - "SAP BTP"
     - "SAP CPI"
+    - "SAP Cloud"
     - "Integration Suite"
     - "SAP Integration"
+    - "SAP Integration Suite"
+    - "Cloud Integration"
     - "BTP Consultant"
     - "BTP Developer"
     - "CPI Consultant"
@@ -245,6 +271,19 @@ title_filter:
     - "SAP BTP Consultant"
     - "SAP BTP Developer"
     - "SAP CPI Consultant"
+    - "SAP CPI Developer"
+    - "SAP Integration Consultant"
+    - "SAP Integration Developer"
+    - "SAP iFlow"
+    - "SAP PI"
+    - "SAP PO"
+    - "CAPM"
+    - "Kyma"
+  # Observed on Naukri/Instahyre live scrape (title-coverage 2026-12-01)
+    - "SAP Joule"
+    - "SAP RAP"
+    - "SAP AI Core"
+    - "SAP AI Agent"
   negative:
     # [CUSTOMIZE] Add keywords for roles you want to exclude
     - "Junior"
@@ -316,8 +355,11 @@ title_filter:
     - "Full Stack"
     - "Backend"
     - "AI"
+    - "DevOps"
+    - "Platform"
     - "SAP BTP"
     - "SAP CPI"
+    - "SAP Integration"
 
 # -- Search queries --
 # Each query triggers a WebSearch. Use site: to filter by portal.
@@ -563,8 +605,16 @@ search_queries:
   # Cloudflare). These queries feed agent scan (`/career-ops scan`), NOT `npm run scan`.
   # Always Playwright-verify liveness before evaluating.
 
+  - name: Naukri — Full Stack (title variants)
+    query: 'site:naukri.com ("Full Stack Engineer" OR "Full Stack Developer" OR "Fullstack Engineer" OR "Fullstack Developer" OR "Full-Stack") (Hyderabad OR Bangalore OR Bengaluru OR Pune OR Remote) -Intern -Fresher'
+    enabled: true
+
   - name: Naukri — Backend Engineer Mid
-    query: 'site:naukri.com "Backend Engineer" OR "Backend Developer" OR "Software Engineer" (Python OR "Node.js" OR FastAPI) (Hyderabad OR Bangalore OR Bengaluru OR Pune OR "Work from home" OR Remote) -Intern -Fresher'
+    query: 'site:naukri.com "Backend Engineer" OR "Backend Developer" OR "Software Engineer" OR "Software Developer" (Python OR "Node.js" OR FastAPI) (Hyderabad OR Bangalore OR Bengaluru OR Pune OR "Work from home" OR Remote) -Intern -Fresher'
+    enabled: true
+
+  - name: Naukri — DevOps / Platform / Cloud
+    query: 'site:naukri.com ("DevOps Engineer" OR "DevOps" OR "Platform Engineer" OR "Cloud Engineer" OR "SRE" OR "Site Reliability" OR "Infrastructure Engineer") (Hyderabad OR Bangalore OR Bengaluru OR Pune OR Remote) -Intern -Fresher'
     enabled: true
 
   - name: Naukri — AI Engineer / GenAI
@@ -572,52 +622,56 @@ search_queries:
     enabled: true
 
   - name: Naukri — SAP BTP / CPI
-    query: 'site:naukri.com ("SAP BTP" OR "SAP CPI" OR "Integration Suite" OR "SAP Integration Suite" OR "CPI Consultant" OR "BTP Developer") (Hyderabad OR Bangalore OR Bengaluru OR Pune OR Remote)'
+    query: 'site:naukri.com ("SAP BTP" OR "SAP CPI" OR "Integration Suite" OR "SAP Integration Suite" OR "SAP Integration Consultant" OR "SAP Integration Developer" OR "CPI Consultant" OR "CPI Developer" OR "BTP Consultant" OR "BTP Developer" OR "CAPM" OR "Cloud Integration") (Hyderabad OR Bangalore OR Bengaluru OR Pune OR Remote) -ABAP -FICO'
     enabled: true
 
   - name: Naukri — SAP Consultant / Developer
     query: 'site:naukri.com ("SAP Consultant" OR "SAP Developer" OR "SAP Integration") (Hyderabad OR Bangalore OR Bengaluru) -ABAP -FICO -MM -SD -Basis'
     enabled: true
 
-  - name: Instahyre — Backend / AI / SAP
-    query: 'site:instahyre.com ("Backend Engineer" OR "Software Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI") (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
+  - name: Instahyre — Full Stack / Software
+    query: 'site:instahyre.com ("Full Stack Engineer" OR "Full Stack Developer" OR "Software Engineer" OR "Software Developer" OR "Backend Engineer") (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
     enabled: true
 
-  - name: Cutshort — Backend / AI / SAP
-    query: 'site:cutshort.io ("Backend" OR "Software Engineer" OR "AI Engineer" OR "SAP BTP" OR CPI) (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
+  - name: Instahyre — DevOps / AI / SAP
+    query: 'site:instahyre.com ("DevOps Engineer" OR "Platform Engineer" OR "Cloud Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI" OR "Integration Suite") (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
     enabled: true
 
-  - name: Hirist — Backend / AI / SAP
-    query: 'site:hirist.tech ("Backend Engineer" OR "Software Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI") (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
+  - name: Cutshort — Full Stack / DevOps / AI / SAP
+    query: 'site:cutshort.io ("Full Stack" OR "Software Engineer" OR "Software Developer" OR "DevOps" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI" OR "Integration Suite") (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
     enabled: true
 
-  - name: Indeed India — Backend / AI / SAP
-    query: 'site:in.indeed.com ("Backend Engineer" OR "Software Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI") (Hyderabad OR Bangalore OR Bengaluru OR Pune OR Remote)'
+  - name: Hirist — Full Stack / DevOps / AI / SAP
+    query: 'site:hirist.tech ("Full Stack Engineer" OR "Full Stack Developer" OR "Backend Engineer" OR "Software Engineer" OR "DevOps Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI") (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
+    enabled: true
+
+  - name: Indeed India — Full Stack / DevOps / AI / SAP
+    query: 'site:in.indeed.com ("Full Stack" OR "Software Engineer" OR "Software Developer" OR "DevOps Engineer" OR "Backend Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI" OR "Integration Suite") (Hyderabad OR Bangalore OR Bengaluru OR Pune OR Remote)'
     enabled: true
 
   - name: Apna — Backend / AI / SAP
     query: 'site:apna.co ("Backend Engineer" OR "Software Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI") (Hyderabad OR Bangalore OR Remote)'
     enabled: true
 
-  - name: foundit — Backend / AI / SAP
-    query: 'site:foundit.in ("Backend Engineer" OR "Software Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI") (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
+  - name: foundit — Full Stack / DevOps / AI / SAP
+    query: 'site:foundit.in ("Full Stack" OR "Software Engineer" OR "Software Developer" OR "DevOps Engineer" OR "Backend Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI" OR "Integration Suite") (Hyderabad OR Bangalore OR Bengaluru OR Remote)'
     enabled: true
 
-  - name: LinkedIn India — Backend Engineer
-    query: 'site:linkedin.com/jobs ("Backend Engineer" OR "Software Engineer") (Python OR "Node.js") (Hyderabad OR Bangalore OR Bengaluru OR "Remote") India'
+  - name: LinkedIn India — Full Stack / Software
+    query: 'site:linkedin.com/jobs ("Full Stack Engineer" OR "Full Stack Developer" OR "Backend Engineer" OR "Software Engineer" OR "Software Developer") (Hyderabad OR Bangalore OR Bengaluru OR "Remote") India'
     enabled: true
 
-  - name: LinkedIn India — AI / SAP
-    query: 'site:linkedin.com/jobs ("AI Engineer" OR "SAP BTP" OR "SAP CPI" OR "Integration Suite") (Hyderabad OR Bangalore OR Bengaluru OR Remote) India'
+  - name: LinkedIn India — DevOps / AI / SAP
+    query: 'site:linkedin.com/jobs ("DevOps Engineer" OR "Platform Engineer" OR "Cloud Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI" OR "SAP Integration" OR "Integration Suite") (Hyderabad OR Bangalore OR Bengaluru OR Remote) India'
     enabled: true
 
   # Peerlist / Wellfound — no public HTTP feed (Cloudflare / DataDome). Agent WebSearch backup.
-  - name: Peerlist — Full Stack / Backend / AI
-    query: 'site:peerlist.io/jobs ("Full Stack" OR Backend OR "Software Engineer" OR "AI Engineer" OR "SAP BTP") (Remote OR India OR Hyderabad OR Bangalore)'
+  - name: Peerlist — Full Stack / DevOps / AI / SAP
+    query: 'site:peerlist.io/jobs ("Full Stack" OR "Software Engineer" OR "DevOps" OR "Platform Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI" OR "Integration Suite") (Remote OR India OR Hyderabad OR Bangalore)'
     enabled: true
 
-  - name: Wellfound — Full Stack / Backend / AI
-    query: 'site:wellfound.com/jobs ("Full Stack" OR Backend OR "Software Engineer" OR "AI Engineer") remote'
+  - name: Wellfound — Full Stack / DevOps / AI / SAP
+    query: 'site:wellfound.com/jobs ("Full Stack" OR "Software Engineer" OR "DevOps" OR "Backend Engineer" OR "AI Engineer" OR "SAP BTP" OR "SAP CPI") (India OR remote)'
     enabled: true
 
 # -- Tracked companies --

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { NextRequest } from "next/server";
 import { careerOpsRoot } from "@/lib/career-ops";
+import { readRememberedCli } from "@/lib/remembered-cli.mjs";
 import { buildLocalToolCommand, type LocalToolAction, type RunRequest } from "@/lib/local-tools";
 
 export const runtime = "nodejs";
@@ -43,6 +44,10 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: "Invalid or missing action" }, { status: 400 });
   }
 
+  const bodyCli = typeof body.cli === "string" ? body.cli.trim().toLowerCase() : "";
+  // Web Config (body.cli) is authoritative; .env is only a fallback when the client sends nothing.
+  const rememberedCli = bodyCli ? null : readRememberedCli(careerOpsRoot());
+
   const runReq: RunRequest = {
     action: action as LocalToolAction,
     board: typeof body.board === "string" ? body.board : undefined,
@@ -55,7 +60,7 @@ export async function POST(req: NextRequest) {
     maxPages: typeof body.maxPages === "number" ? body.maxPages : undefined,
     dryRun: body.dryRun === true,
     aiOnly: body.aiOnly === true,
-    cli: typeof body.cli === "string" ? body.cli : undefined,
+    cli: bodyCli || rememberedCli || undefined,
     confirm: body.confirm === true,
     pipelineOnly: body.pipelineOnly === true,
   };

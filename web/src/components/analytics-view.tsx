@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, BarChart3, BriefcaseBusiness, CalendarDays, CircleDollarSign, MapPin, Sparkles, Target } from "lucide-react";
+import { ArrowUpRight, BarChart3, BriefcaseBusiness, CalendarDays, CircleDollarSign, Layers, MapPin, Sparkles, Target } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
 import { funnelBarModel } from "@/lib/analytics-metrics.mjs";
 
@@ -31,7 +31,7 @@ const BAR_TONES = ["bg-brand", "bg-sky-400", "bg-emerald-400", "bg-yellow-300", 
 
 export function AnalyticsShell({ total, view, children }: {
   total: number;
-  view: "progress" | "search-stats" | "insights" | "calendar";
+  view: "progress" | "search-stats" | "insights" | "calendar" | "market";
   children: React.ReactNode;
 }) {
   return (
@@ -62,6 +62,9 @@ export function AnalyticsShell({ total, view, children }: {
         </AnalyticsTab>
         <AnalyticsTab href="/analytics?view=calendar" active={view === "calendar"} icon={<CalendarDays className="size-3.5" />}>
           Posting calendar
+        </AnalyticsTab>
+        <AnalyticsTab href="/analytics?view=market" active={view === "market"} icon={<Layers className="size-3.5" />}>
+          Scrape stats
         </AnalyticsTab>
       </nav>
 

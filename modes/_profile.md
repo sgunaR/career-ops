@@ -20,14 +20,20 @@ Tailored PDFs still reorder and rephrase bullets for the JD, but every claim mus
 |-----------|---------------|---------------|----|
 | **SAP Consultant (SAP BTP & CPI)** | BTP administration (Cloud Foundry & Kyma), Integration Suite (CPI), Joule / Generative AI Hub, Cloud Connector, API Management, iFlow design/testing/hypercare | Someone who delivers enterprise SAP integration AND administration on BTP end-to-end | `cv.md` (lead with SAP BTP / CPI sections) |
 | **Full Stack / Software / AI Engineer** | Autonomous Code Review Agent (Azure DevOps, multi-agent analysis), Python/SQLAlchemy, MCP/FastMCP, CrewAI/LangGraph, Docker/Kubernetes/Terraform, CI/CD, Azure/AWS | Someone who ships AI-backed product + platform work and owns cloud delivery | `cv.md` (lead with Full-Stack / Applied AI sections) |
+| **DevOps / Platform / Cloud Engineer** | Azure DevOps CI/CD, Docker/Kubernetes/Terraform, AWS/Azure, release automation, observability, infra-as-code | Someone who owns build/deploy pipelines and production reliability (often alongside app delivery) | `cv.md` (lead DevOps + cloud bullets; SAP/iFlow secondary) |
 
 ### Job boards & LinkedIn (all → `cv.md`)
 
 | Board / channel | Resume |
 |-----------------|--------|
-| Hirist, Instahyre, Naukri | `cv.md` (or board-profile PDF built from it) |
+| Hirist, Instahyre, Naukri, foundit, Cutshort, Peerlist | `cv.md` (or board-profile PDF built from it) |
 | LinkedIn Easy Apply / Featured | Same `cv.md` / PDF — one document for FS, Software, AI, and SAP roles |
 | Per-JD tailored PDF | Always built from `cv.md`; reorder for JD focus |
+
+**Title aliases (discovery & scoring):** treat these as the **same archetype** when they match your stack — not separate keyword silos:
+- **Full Stack:** Full Stack Engineer · Full Stack Developer · Fullstack Engineer · Full-Stack Development · Software Engineer · Software Developer · Application Developer · Backend Engineer
+- **SAP BTP/CPI:** SAP BTP Developer · SAP BTP Consultant · SAP CPI Developer · SAP CPI Consultant · SAP Integration Consultant/Developer · Integration Suite · SAP Cloud Integration · CAPM · Kyma (when BTP context)
+- **DevOps / Infra:** DevOps Engineer · Platform Engineer · Cloud Engineer · SRE · Site Reliability Engineer · Infrastructure Engineer · Release/Build Engineer (when CI/CD + K8s/Terraform are in the JD)
 
 **Experience band:** ~**2.5 years** actual. Prefer Mid / Software Engineer titles.
 
@@ -40,6 +46,7 @@ Tailored PDFs still reorder and rephrase bullets for the JD, but every claim mus
 | SAP Consultant (SAP BTP / CPI) | Integration Suite iFlows, BTP administration (Cloud Foundry & Kyma), Joule / Generative AI Hub, Cloud Connector, testing at scale | Proclink SAP BTP / CPI bullets |
 | Full Stack / Software / AI Engineer | Autonomous Code Review Agent (multi-agent analysis, Azure DevOps, Blob/SharePoint), MCP/FastAPI/CrewAI, Docker/K8s/Terraform, Azure/AWS | Proclink Full-Stack section; eSource + FlowGen |
 | Hybrid Full Stack + SAP + AI | End-to-end ownership from AI platform work to SAP iFlow to MCP layer | Full Proclink + eSource + FlowGen |
+| DevOps / Platform / Cloud | CI/CD (Azure DevOps), container orchestration, Terraform, production release and monitoring | Proclink Azure DevOps + Docker/K8s/Terraform bullets |
 
 ## Your Exit Narrative
 

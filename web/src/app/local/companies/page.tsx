@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 export default function LocalCompaniesPage() {
   return (
     <LocalPageShell
-      eyebrow="Optional"
+      eyebrow="Employer intelligence"
       title="Company directory"
-      description="Every employer your scans have seen, tagged product, services or startup and by SAP role, so you can target employers on purpose."
+      description="Employers from your scans, sorted into product, services, startup, or mixed—with SAP partner signals where we have them. Refresh runs harvest plus AI so the list stays solid for targeting."
     >
       <LocalCompaniesPanel />
     </LocalPageShell>

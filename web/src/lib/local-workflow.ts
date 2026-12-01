@@ -38,7 +38,7 @@ export const STEPS: WorkflowStep[] = [
   {
     n: 2,
     title: "Discover outside India",
-    blurb: "Startups (YC, a16z, funded), remote job boards worldwide, and single company career pages.",
+    blurb: "Startups (YC, a16z, funded) and remote job boards worldwide. Step 2C (Career pages) is its own Local tab for one employer at a time.",
     href: "/local/outside-india",
     phase: "find",
     cli: "npm run scan",
@@ -138,16 +138,27 @@ export const STEPS: WorkflowStep[] = [
   },
 ];
 
-/** Sub-navigation tabs, in reading order. `steps` is the range of guide steps the page covers. */
+export type LocalNavTab = {
+  href: string;
+  label: string;
+  /** Step numbers shown beside the label (e.g. "1", "4–5"). */
+  steps: string;
+  exact?: boolean;
+};
+
+/** Inner Local navigation (Companies lives in the app sidebar only). */
 export const LOCAL_TABS = [
   { href: "/local", label: "Guide", steps: "", exact: true },
   { href: "/local/setup", label: "Setup", steps: "1" },
-  { href: "/local/outside-india", label: "Outside India", steps: "2" },
+  { href: "/local/outside-india", label: "Outside India", steps: "2A–B" },
+  { href: "/local/careers", label: "Career pages", steps: "2C" },
   { href: "/local/india", label: "India", steps: "3" },
   { href: "/local/run", label: "Run", steps: "4–5" },
   { href: "/local/apply", label: "Apply", steps: "6–12" },
-  { href: "/local/companies", label: "Companies", steps: "", optional: true },
-] as const;
+] as const satisfies readonly LocalNavTab[];
 
-/** Tabs that form the linear path (previous / next). Companies is an optional side page. */
-export const LOCAL_PATH = LOCAL_TABS.filter((t) => !("optional" in t && t.optional));
+/** @deprecated Alias kept for imports that still say LOCAL_GUIDE_TABS. */
+export const LOCAL_GUIDE_TABS = LOCAL_TABS;
+
+/** Linear previous / next pager. Company directory is off this path (app nav → Companies). */
+export const LOCAL_PATH = LOCAL_TABS;

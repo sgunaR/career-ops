@@ -10,7 +10,9 @@ import { AnalyticsShell, ProgressPanel, StatsPanel } from "@/components/analytic
 import { FunnelRates } from "@/components/analytics/funnel-rates";
 import { SearchInsights } from "@/components/analytics/search-insights";
 import { PostingCalendar } from "@/components/analytics/posting-calendar";
+import { ScrapeMarketPanel } from "@/components/analytics/scrape-market-panel";
 import { analyzePostings, parseScanHistory } from "@/lib/posting-season.mjs";
+import { readScrapeMarketStats } from "@/lib/scrape-market-server";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +27,17 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
   const view = resolveAnalyticsView(params.view);
   return (
     <AnalyticsShell total={applications.length} view={view}>
-      {view === "insights" ? <SearchInsights /> : view === "calendar" ? <CalendarView params={params} /> : view === "search-stats" ? <SearchStatsView applications={applications} /> : <ProgressView applications={applications} />}
+      {view === "insights" ? (
+        <SearchInsights />
+      ) : view === "calendar" ? (
+        <CalendarView params={params} />
+      ) : view === "search-stats" ? (
+        <SearchStatsView applications={applications} />
+      ) : view === "market" ? (
+        <ScrapeMarketPanel metrics={readScrapeMarketStats("india")} />
+      ) : (
+        <ProgressView applications={applications} />
+      )}
     </AnalyticsShell>
   );
 }

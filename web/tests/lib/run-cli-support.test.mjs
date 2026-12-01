@@ -21,9 +21,30 @@ import {
   noOutputError,
   parseClaudeEvent,
   parseCodexEvent,
+  parseCursorEvent,
   parseGrokEvent,
 } from "../../src/lib/run-cli-support.mjs";
 import { createCvEnvelopeFilter } from "../../src/lib/cv-envelope.mjs";
+
+test("Cursor init and assistant lines map to dashboard events", () => {
+  assert.deepEqual(parseCursorEvent(JSON.stringify({ type: "system", subtype: "init" })), { status: "Agent ready" });
+  const assistant = parseCursorEvent(
+    JSON.stringify({
+      type: "assistant",
+      message: { role: "assistant", content: [{ type: "text", text: "VERDICT: 4.1/5" }] },
+    }),
+  );
+  assert.deepEqual(assistant, { text: "VERDICT: 4.1/5\n" });
+  const result = parseCursorEvent(
+    JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 5, cacheWriteTokens: 0 },
+    }),
+  );
+  assert.deepEqual(result, { tokens: 125, tokensAreTotal: true });
+});
 
 test("Codex agent message becomes dashboard text, newline-terminated", () => {
   // Given: Codex sends complete messages with NO trailing newline ("hello", not

@@ -383,6 +383,91 @@ export function parseGrokEvent(line) {
   return null;
 }
 
+export function cursorStreamArgs(prompt) {
+  return ["agent", "-p", "--output-format", "stream-json", "--stream-partial-output", prompt];
+}
+
+function cursorUsageTokens(usage) {
+  if (!usage || typeof usage !== "object") return 0;
+  return (
+    tokenCount(usage.inputTokens) +
+    tokenCount(usage.outputTokens) +
+    tokenCount(usage.cacheReadTokens) +
+    tokenCount(usage.cacheWriteTokens)
+  );
+}
+
+function cursorAssistantText(message) {
+  const content = message?.content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((block) => (block?.type === "text" && typeof block.text === "string" ? block.text : ""))
+    .join("");
+}
+
+/**
+ * Cursor Agent `stream-json` lines (`cursor agent -p --output-format stream-json`).
+ * @param {string} line
+ * @returns {ParsedEvent | null}
+ */
+export function parseCursorEvent(line) {
+  let ev;
+  try {
+    ev = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!ev || typeof ev !== "object") return null;
+
+  if (ev.type === "system" && ev.subtype === "init") {
+    return { status: STATUS_READY };
+  }
+
+  if (ev.type === "assistant") {
+    const text = cursorAssistantText(ev.message);
+    if (!text) return null;
+    return { text: text.endsWith("\n") ? text : `${text}\n` };
+  }
+
+  if (ev.type === "tool_call" || ev.type === "tool_use") {
+    const name = ev.toolName ?? ev.name ?? ev.title;
+    return { tool: typeof name === "string" && name ? name : "Working" };
+  }
+
+  if (ev.type === "error" || ev.subtype === "error") {
+    const message =
+      (typeof ev.error === "string" && ev.error) ||
+      (typeof ev.message === "string" && ev.message) ||
+      (typeof ev.result === "string" && ev.result) ||
+      "Cursor Agent failed before finishing";
+    return { error: String(message) };
+  }
+
+  if (ev.type === "result") {
+    /** @type {ParsedEvent} */
+    const result = {};
+    const tokens = cursorUsageTokens(ev.usage);
+    if (tokens > 0) {
+      result.tokens = tokens;
+      result.tokensAreTotal = true;
+    }
+    if (ev.is_error === true || (typeof ev.subtype === "string" && ev.subtype.startsWith("error"))) {
+      const diagnostic =
+        (typeof ev.result === "string" && ev.result) ||
+        (typeof ev.subtype === "string" && ev.subtype) ||
+        "Cursor Agent failed before finishing";
+      result.error = String(diagnostic);
+    }
+    return Object.keys(result).length > 0 ? result : null;
+  }
+
+  return null;
+}
+
+export function isFatalCursorStderr(line) {
+  return FATAL_AUTH_STDERR_RE.test(line) || isFatalQuotaStderr(line);
+}
+
 export function kimiStreamArgs(prompt) {
   return ["--output-format", "stream-json", "-p", prompt];
 }

@@ -32,6 +32,7 @@ export function parseScanHistory(text) {
       portal: cell(cells, index, "portal") || "unknown",
       title: cell(cells, index, "title"),
       company: cell(cells, index, "company"),
+      status: cell(cells, index, "status"),
       postedAt: isoDate(cell(cells, index, "posted_at")),
     });
   }

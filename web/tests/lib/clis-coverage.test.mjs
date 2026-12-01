@@ -26,9 +26,7 @@ function knownBins(src) {
   return new Set([...src.matchAll(/bin:\s*"([^"]+)"/g)].map((m) => m[1]));
 }
 
-/** Binaries docs/SUPPORTED_CLIS.md promises work headlessly. A CLI documented
- *  as interactive-only (Cursor) is correctly absent from KNOWN — the web
- *  UI drives workers headlessly and has nothing to offer them. */
+/** Binaries docs/SUPPORTED_CLIS.md promises work headlessly. */
 function documentedHeadlessBins(md) {
   return new Set([...md.matchAll(/Headless\/Batch:\s*`([A-Za-z0-9_-]+)/g)].map((m) => m[1]));
 }
@@ -64,6 +62,12 @@ test("Grok Build CLI is wired up", () => {
 
 test("Copilot headless runs suppress CLI completion metadata", () => {
   assert.match(src, /id:\s*"copilot"[^\n]*args:\s*\(p\)\s*=>\s*\["-p",\s*p,\s*"--silent"\]/);
+});
+
+test("Cursor Agent is wired up", () => {
+  assert.match(src, /id:\s*"cursor"/, "KNOWN is missing the cursor entry");
+  assert.match(src, /bin:\s*"cursor"/, "the cursor entry must spawn the `cursor` binary");
+  assert.match(src, /cursorStreamArgs/, "Cursor must use stream-json for dashboard runs");
 });
 
 test("Kimi Code CLI is wired up and documented", () => {

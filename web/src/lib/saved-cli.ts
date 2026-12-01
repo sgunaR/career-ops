@@ -78,13 +78,17 @@ export async function resolveCliId(
   if (!Array.isArray(clis) || !clis.every(isCliEntry)) {
     // /api/clis unreachable, errored, or malformed — can't check. Trust the
     // saved id rather than stranding a working setup on a transient failure.
-    return saved;
+    return readSavedCliId() ?? saved;
   }
-  if (keepIfInstalled(saved, clis)) return saved;
+  // Re-read after the await: Config may have changed while /api/clis was in flight.
+  const current = readSavedCliId();
+  if (current) {
+    if (!keepIfInstalled(saved, clis) && saved && saved !== current) {
+      onStale?.(saved, current);
+    }
+    return current;
+  }
   const fallback = keepIfInstalled(remembered, clis) || pickSoleInstalled(clis);
-  // The lookup awaited /api/clis: a Config save made meanwhile is newer than
-  // this pick, so it is kept rather than overwritten.
-  if (fallback && readSavedCliId() === saved) persistCliId(fallback);
-  if (saved) onStale?.(saved, fallback);
+  if (fallback) persistCliId(fallback);
   return fallback;
 }

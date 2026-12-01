@@ -70,11 +70,11 @@ export function ConfigForm() {
         const list: Cli[] = d.clis ?? [];
         setClis(list);
         setCliId((prev) => {
-          // A restored id whose CLI is no longer installed must not stick: it
-          // would stay selected and save() would write it straight back, so
-          // "open Config and click Save config" could never clear it (#4012).
+          const saved = readSavedCliId();
+          // Config localStorage wins over CAREER_OPS_CLI in .env (#dashboard).
+          if (saved && list.some((c) => c.id === saved)) return saved;
           if (keepIfInstalled(prev, list)) return prev;
-          return pickDefaultInstalled(list, typeof d.remembered === "string" ? d.remembered : null) ?? "";
+          return pickDefaultInstalled(list, saved ? null : typeof d.remembered === "string" ? d.remembered : null) ?? "";
         });
       })
       .catch(() => setClis([]));
@@ -158,7 +158,10 @@ export function ConfigForm() {
                       <button
                         key={c.id}
                         type="button"
-                        onClick={() => setCliId(c.id)}
+                        onClick={() => {
+                          setCliId(c.id);
+                          persistCliId(c.id);
+                        }}
                         aria-pressed={selected}
                         className={cn(rowClassName, "w-full cursor-pointer text-left")}
                       >
@@ -210,7 +213,9 @@ export function ConfigForm() {
                 )}
                 <p className="mt-2 text-[11px] leading-relaxed text-faint">
                   Best on <span className="text-muted">Claude Code</span> (live progress, the agentic apply + AI search,
-                  reliable evaluation persistence). Other CLIs work for the core flows with reduced features.
+                  reliable evaluation persistence). <span className="text-muted">Cursor Agent</span> uses your Cursor Pro
+                  subscription (<code className="text-[10px]">cursor agent login</code>). Other CLIs work for the core
+                  flows with reduced features.
                 </p>
               </div>
             )}

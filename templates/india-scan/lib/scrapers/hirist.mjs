@@ -6,7 +6,9 @@ import { parseRelativeAge } from '../dates.mjs';
 function categoryFromKeywords(keywords) {
   const blob = keywords.join(' ').toLowerCase();
   if (/\b(sap|oracle|btp|cpi)\b/.test(blob)) return 'platform-engineering-sap-oracle-jobs';
-  if (/\b(devops|sre|platform eng)\b/.test(blob)) return 'devops-sre-jobs';
+  if (/\b(devops|sre|site reliability|platform engineer|cloud engineer|infrastructure engineer|ci\/?cd)\b/.test(blob)) {
+    return 'devops-sre-jobs';
+  }
   if (/\b(frontend|react|angular|vue)\b/.test(blob)) return 'frontend-development-jobs';
   if (/\b(full.?stack)\b/.test(blob)) return 'full-stack-jobs';
   if (/\b(mobile|android|ios|flutter)\b/.test(blob)) return 'mobile-applications-jobs';

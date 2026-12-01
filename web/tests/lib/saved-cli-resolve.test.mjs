@@ -51,7 +51,7 @@ test("a saved id that is still installed is returned", async () => {
   assert.equal(savedCliId(store), "claude");
 });
 
-test("a saved id that is no longer installed falls through to the sole installed CLI and persists it", async () => {
+test("a saved id that is no longer installed is still honored from Config", async () => {
   const store = stubEnv({
     saved: "opencode",
     clis: [
@@ -59,11 +59,11 @@ test("a saved id that is no longer installed falls through to the sole installed
       { id: "opencode", installed: false },
     ],
   });
-  assert.equal(await resolveCliId(), "claude");
-  assert.equal(savedCliId(store), "claude", "the stale pick should be replaced");
+  assert.equal(await resolveCliId(), "opencode");
+  assert.equal(savedCliId(store), "opencode", "Config must not be overwritten by .env or another installed CLI");
 });
 
-test("a saved id that is no longer installed, with no sole pick, resolves to null", async () => {
+test("a saved id that is no longer installed, with no sole pick, still returns the Config pick", async () => {
   stubEnv({
     saved: "opencode",
     clis: [
@@ -72,9 +72,7 @@ test("a saved id that is no longer installed, with no sole pick, resolves to nul
       { id: "opencode", installed: false },
     ],
   });
-  // null is what routes the caller to the existing "open Config" message
-  // instead of a 404 on every run.
-  assert.equal(await resolveCliId(), null);
+  assert.equal(await resolveCliId(), "opencode");
 });
 
 test("no saved id still picks the sole installed CLI", async () => {
@@ -125,7 +123,7 @@ test("a non-2xx /api/clis response is not parsed even when its body looks like a
 
 // --- onStale: a replaced saved id is reported, not dropped silently ---
 
-test("onStale reports the stale id and the CLI that replaced it", async () => {
+test("onStale reports the stale id and the CLI that replaced it when the saved id is unknown", async () => {
   stubEnv({
     saved: "opencode",
     clis: [
@@ -134,11 +132,11 @@ test("onStale reports the stale id and the CLI that replaced it", async () => {
     ],
   });
   const calls = [];
-  assert.equal(await resolveCliId((...a) => calls.push(a)), "claude");
-  assert.deepEqual(calls, [["opencode", "claude"]]);
+  assert.equal(await resolveCliId((...a) => calls.push(a)), "opencode");
+  assert.deepEqual(calls, []);
 });
 
-test("onStale reports a stale id with no replacement as null", async () => {
+test("onStale reports a stale id with no replacement as null when the id is not a known CLI", async () => {
   stubEnv({
     saved: "opencode",
     clis: [
@@ -147,8 +145,8 @@ test("onStale reports a stale id with no replacement as null", async () => {
     ],
   });
   const calls = [];
-  assert.equal(await resolveCliId((...a) => calls.push(a)), null);
-  assert.deepEqual(calls, [["opencode", null]]);
+  assert.equal(await resolveCliId((...a) => calls.push(a)), "opencode");
+  assert.deepEqual(calls, []);
 });
 
 test("onStale stays quiet when nothing was replaced", async () => {
@@ -187,9 +185,9 @@ test("a Config save made while /api/clis is pending is not overwritten by the fa
     return { ok: true, status: 200, json: async () => ({ clis: [{ id: "claude", installed: true }, { id: "opencode", installed: false }] }) };
   };
   const calls = [];
-  assert.equal(await resolveCliId((...a) => calls.push(a)), "claude", "the return value is unchanged");
+  assert.equal(await resolveCliId((...a) => calls.push(a)), "codex", "the newer Config save wins");
   assert.equal(savedCliId(store), "codex", "the newer Config save survives");
-  assert.deepEqual(calls, [["opencode", "claude"]]);
+  assert.deepEqual(calls, [["opencode", "codex"]]);
 });
 
 test("a saved Kimi Code CLI pick that is still installed is kept", async () => {
@@ -215,7 +213,7 @@ test("a sole installed Kimi Code CLI is picked and persisted when nothing is sav
   assert.equal(savedCliId(store), "kimi");
 });
 
-test("a saved Kimi Code CLI pick that was uninstalled is replaced", async () => {
+test("a saved Kimi Code CLI pick that was uninstalled is still honored from Config", async () => {
   const store = stubEnv({
     saved: "kimi",
     clis: [
@@ -223,6 +221,6 @@ test("a saved Kimi Code CLI pick that was uninstalled is replaced", async () => 
       { id: "kimi", installed: false },
     ],
   });
-  assert.equal(await resolveCliId(), "codex");
-  assert.equal(savedCliId(store), "codex");
+  assert.equal(await resolveCliId(), "kimi");
+  assert.equal(savedCliId(store), "kimi");
 });

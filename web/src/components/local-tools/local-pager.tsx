@@ -12,7 +12,7 @@ export function LocalPager() {
     "exact" in t && t.exact ? pathname === t.href : pathname === t.href || pathname.startsWith(`${t.href}/`),
   );
 
-  // Companies (optional side page) is off the path: offer a way back to the guide.
+  // Company directory uses the sidebar section; offer a way back to the guide when you are there.
   if (i < 0) {
     return (
       <div className="mt-8 flex">

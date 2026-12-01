@@ -79,7 +79,7 @@ const STARTUPS: Item[] = [
   {
     key: "funded",
     title: "Recently funded companies",
-    desc: "A research list of newly funded companies. Nothing is added to your pipeline. Pick a company you like, then add its careers page under 2C below.",
+    desc: "A research list of newly funded companies. Nothing is added to your pipeline. Pick a company you like, then scan its careers page on Local → Career pages.",
     writes: false,
     ready: (s) => s.companyFunded,
     action: "company-funded",
@@ -92,10 +92,6 @@ const STARTUPS: Item[] = [
 export function LocalOutsideIndiaPanel() {
   const { status, busy, label, logs, result, start } = useLocalToolRunner();
   const [dryRun, setDryRun] = useState(false);
-  const [company, setCompany] = useState("SAP");
-  const [several, setSeveral] = useState("EY, Advance Auto Parts");
-  const [maxPages, setMaxPages] = useState(1);
-
   if (!status) return <LocalToolsLoading />;
 
   // Run a scan; on success refresh the company directory (kept out of the way of the scan's own log).
@@ -109,8 +105,6 @@ export function LocalOutsideIndiaPanel() {
 
   const runItem = (it: Item) =>
     it.alwaysDryRun ? void start(it.action, { ...it.extra, dryRun: true }) : void scan(it.action, it.extra);
-
-  const csv = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
   const runBtn = (enabled: boolean, onClick: () => void, text: string, primary = true) => (
     <button
@@ -130,11 +124,22 @@ export function LocalOutsideIndiaPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <Link
+        href="/local/careers"
+        className="block rounded-xl border border-brand/35 bg-brand-soft/40 p-4 transition hover:border-brand/60"
+      >
+        <p className="text-xs font-semibold text-brand">Step 2C</p>
+        <p className="mt-0.5 text-sm font-semibold text-foreground">Company career pages</p>
+        <p className="mt-1 text-xs text-muted">
+          One employer&apos;s own careers site (SAP, EY, …). Open when you are targeting specific companies.
+        </p>
+        <p className="mt-2 text-xs font-medium text-brand">Open career pages →</p>
+      </Link>
+
+      <div className="grid gap-3 sm:grid-cols-2">
         {[
           { href: "#startups", k: "2A", t: "Startups", d: "Lists of startup companies, and startup job boards. Weekly." },
           { href: "#remote-boards", k: "2B", t: "Remote job boards", d: "Ready-made boards for remote work worldwide. Every few days." },
-          { href: "#career-pages", k: "2C", t: "Company career pages", d: "One employer's own careers site. When you want that employer." },
         ].map((c) => (
           <a key={c.k} href={c.href} className="rounded-xl border border-border bg-surface/40 p-4 transition hover:border-brand/40">
             <p className="text-xs font-semibold text-brand">{c.k}</p>
@@ -176,7 +181,11 @@ export function LocalOutsideIndiaPanel() {
           ))}
         </ul>
         <p className="mt-4 text-xs text-faint">
-          Not scanned (no jobs feed): First Round, Dealroom, Crunchbase. Use them to find a company, then add its careers page below.
+          Not scanned (no jobs feed): First Round, Dealroom, Crunchbase. Use them to find a company, then scan its careers page on{" "}
+          <Link href="/local/careers" className="text-muted underline-offset-2 hover:underline">
+            Career pages
+          </Link>
+          .
         </p>
       </LocalSection>
 
@@ -207,55 +216,6 @@ export function LocalOutsideIndiaPanel() {
           <Link href="/local/india" className="text-muted underline-offset-2 hover:underline">step 3</Link>. Off on purpose (not broken):
           FlexJobs, Turing, TrulyRemote, SimplyHired, Remote.co, Hubstaff Talent.
         </p>
-      </LocalSection>
-
-      <LocalSection id="career-pages" n="2C" title="Company career pages" hint="One employer at a time · free">
-        <p className="text-xs text-muted">
-          For an employer you specifically want (SAP, EY and Advance Auto Parts are set up). Not your daily volume path. SAP is slow
-          from India, so it uses a longer timeout. To add a new company, see the guide (step 2C).
-        </p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="min-w-[180px] flex-1 text-xs text-muted">
-            Company
-            <input
-              value={company}
-              onChange={(e) => setCompany(e.target.value)}
-              placeholder="SAP"
-              className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-            />
-          </label>
-          <label className="text-xs text-muted">
-            Max pages
-            <input
-              type="number"
-              min={1}
-              max={20}
-              value={maxPages}
-              onChange={(e) => setMaxPages(Number(e.target.value) || 1)}
-              className="mt-1 block w-20 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-            />
-          </label>
-          {runBtn(status.scanCareer, () => void scan("scan-career", { companies: csv(company).slice(0, 1), maxPages }), dryRun ? "Test (dry-run)" : "Scan this company")}
-        </div>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="min-w-[180px] flex-1 text-xs text-muted">
-            Several companies (comma-separated)
-            <input
-              value={several}
-              onChange={(e) => setSeveral(e.target.value)}
-              placeholder="EY, Advance Auto Parts"
-              className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-            />
-          </label>
-          {runBtn(status.scanCompanies, () => void scan("scan-companies", { companies: csv(several) }), "Scan these", false)}
-        </div>
-        <details className="mt-3 text-xs text-faint">
-          <summary className="cursor-pointer select-none hover:text-muted">Command line</summary>
-          <div className="mt-1.5 space-y-1.5">
-            <CopyLine text="node local/scan-career.mjs --company SAP" />
-            <CopyLine text='node local/scan-companies.mjs EY,"Advance Auto Parts"' />
-          </div>
-        </details>
       </LocalSection>
 
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
