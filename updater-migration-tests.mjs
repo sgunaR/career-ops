@@ -118,8 +118,18 @@ try {
   fail(`migration fixture git setup: ${error.message}`);
 }
 
-function extractArray(name) {
-  const match = source.match(new RegExp(`const\\s+${name}\\s*=\\s*\\[([\\s\\S]*?)\\];`));
+// The system list moved to lib/update-manifest.mjs (#5554); the user and
+// bootstrap lists are still in update-system.mjs.
+let manifestSource = '';
+try {
+  manifestSource = readFileSync('lib/update-manifest.mjs', 'utf-8');
+  pass('lib/update-manifest.mjs is readable');
+} catch (error) {
+  fail(`lib/update-manifest.mjs is readable: ${error.message}`);
+}
+
+function extractArray(name, from = source) {
+  const match = from.match(new RegExp(`const\\s+${name}\\s*=\\s*\\[([\\s\\S]*?)\\];`));
   if (!match) {
     fail(`${name} array exists`);
     return [];
@@ -128,7 +138,7 @@ function extractArray(name) {
   return Array.from(match[1].matchAll(/['"]([^'"]+)['"]/g), (entry) => entry[1]);
 }
 
-const systemPaths = extractArray('SYSTEM_PATHS');
+const systemPaths = extractArray('SYSTEM_PATHS', manifestSource);
 const userPaths = extractArray('USER_PATHS');
 const bootstrapPaths = extractArray('BOOTSTRAP_PATHS');
 
@@ -440,8 +450,8 @@ const twoPassManifestChecks = [
     pattern: /git\('show',\s*`\$\{targetCommit\}:update-system\.mjs`\)/,
   },
   {
-    name: 'apply extracts SYSTEM_PATHS from the target updater',
-    pattern: /extractArrayFromSource\([^,]+,\s*'SYSTEM_PATHS'\)/,
+    name: 'apply reads SYSTEM_PATHS from the pinned target, module first (#5554)',
+    pattern: /manifestSystemPathsAt\(targetCommit\)/,
   },
   {
     name: 'apply merges local and target system manifests',
@@ -499,9 +509,39 @@ const twoPassManifestChecks = [
     pattern: /\b(?:git|runGit)\('checkout',\s*'HEAD',\s*'--'/,
   },
   {
+    // A collision refusal is a verdict about the manifest, not a batch
+    // failure: the per-path loop would write the entries listed before the
+    // colliding one and then refuse the same path, and its restore would
+    // reset those writes — including a pre-update edit whose content already
+    // matched the target, which preserving never flagged.
+    name: 'a batched collision refusal rethrows instead of falling through to the per-path loop',
+    pattern: /\} catch \(err\) \{[\s\S]{0,500}?startsWith\('Cannot check out '\)\) throw err;/,
+  },
+  {
+    // A pre-update edit whose content already matched the target is not
+    // preserved (it does not differ from upstream), so it can sit in
+    // `written`; resetting it to HEAD would destroy an edit the checkout
+    // left byte-identical.
+    name: 'the failed-checkout restore excludes pre-update-dirty paths, not just preserved ones',
+    pattern: /restoreExclusions = mergePathLists\(preservedPaths, \[\.\.\.initialStatusPaths\]\)/,
+  },
+  {
+    name: 'the user-violation abort restores with the same pre-update-dirty exclusions',
+    pattern: /revertPaths\(\[\.\.\.updated\], initialStatusPaths, \{ exclude: restoreExclusions \}\)/,
+  },
+  {
+    // Genuine updater-file edits come back via restoreBootstrapBackups(); an
+    // equal-content edit has no .bak, so the HEAD reset must skip pre-dirty
+    // updater files too.
+    name: 'the self-reexec restore skips pre-update-dirty updater files',
+    pattern: /restoreAfterFailedUpdate\(checkedOutForReexec, initialStatusPaths, \{ what: 'updater file\(s\) loaded to run the new version', exclude: \[\.\.\.initialStatusPaths\] \}\)/,
+  },
+  {
     name: 'apply commit is scoped to expanded update files, not directories (#3504)',
-    // Through commitPathspecs, which keeps the list off argv (#5103).
-    pattern: /commitPathspecs\(`chore: auto-update system files to v\$\{remote\}`,\s*expandedPathsToStage\)/,
+    // Through commitPathspecs, which keeps the list off argv (#5103), with
+    // literal pathspecs so a bracketed filename is never read as a glob at
+    // commit time, matching staging and rollback.
+    pattern: /commitPathspecs\(`chore: auto-update system files to v\$\{remote\}`,\s*expandedPathsToStage,\s*\{\s*literal:\s*true\s*\}\)/,
   },
   {
     name: 'rollback expands backup and target manifests to safe concrete tree files',
@@ -543,11 +583,11 @@ const twoPassManifestChecks = [
   },
   {
     // execFileSync inherits stderr, so an expected per-path skip printed git's
-    // raw pathspec error right before the success banner (#1998).
-    // The trailing spread is the #2337 preserve-exclusions; the property this
+    // raw pathspec error right before the success banner (#1998). The spread is
+    // the fallback's literal expansion specs (#3825 review); the property this
     // pins is the runner (gitQuiet, not git) and the ref, not the arity.
     name: 'per-path checkout pipes stderr so expected skips stay quiet (#1998)',
-    pattern: /gitQuiet\('checkout',\s*targetCommit,\s*'--',\s*path(?:,\s*\.\.\.\w+)?\)/,
+    pattern: /fallbackCheckoutBatched\(\s*fallbackSpecs,\s*targetCommit\s*\)/,
   },
   {
     // #2337: a system file this install edited must be listed and backed up
@@ -561,10 +601,11 @@ const twoPassManifestChecks = [
     // earlier self-bootstrap overwrite (#3207); pin the normal call site here.
     pattern: /backupSystemFiles\(atRisk\)/,
   },
-  {
-    name: 'overwriting a locally edited system file requires --force (#2337)',
-    pattern: /updateForce[\s\S]{0,400}?preservedPaths\.push\(\.\.\.atRisk\)/,
-  },
+  // "Overwriting a locally edited system file requires --force" (#2337) is not
+  // pinned here. A regex over the source matched the inverted branch just as
+  // well; `upgrade-tests.mjs --local-edit` runs a real apply, with and without
+  // --force, against a committed local edit, and `--local-edit-canary` proves
+  // that leg goes red on the inverted branch (#5759).
   {
     // Excluded paths must stay out of the scoped commit too, or the
     // "auto-update" commit records the very edit the user kept (#2337).
@@ -590,8 +631,10 @@ const twoPassManifestChecks = [
     // thrown probe, a timeout or a permission error must rethrow, not report
     // success (#1998). The catch must NOT set `absentUpstream` any other way:
     // an inline `catch { absentUpstream = true }` is exactly the regression.
+    // The rethrow sits in a block because the paths already checked out are
+    // restored first; the branch must still end in `throw err`.
     name: 'the checkout catch derives absentUpstream only from probeAbsentUpstream (#1998, #3824)',
-    pattern: /const absentUpstream = probeAbsentUpstream\(spec, targetCommit\);\s*if \(!checkoutErrorIsBenign\(err, \{ absentUpstream, preservedState \}\)\) throw err;/,
+    pattern: /const absentUpstream = probeAbsentUpstream\(spec, targetCommit\);\s*if \(!checkoutErrorIsBenign\(err, \{ absentUpstream, preservedState \}\)\) \{[\s\S]{0,2100}?\n\s*throw err;\s*\n\s*\}/,
   },
   {
     name: 'the checkout catch never assigns absentUpstream = true directly (#1998 regression)',
@@ -612,14 +655,25 @@ const twoPassManifestChecks = [
     pattern: /'--diff-filter=A'/,
   },
   {
+    // A persistent write blocker can defeat the restore's own HEAD checkout:
+    // record it, still remove the update's additions, keep restoring the
+    // other paths, and surface the specific error at the end (#3825 review).
+    name: 'revertPaths records a failed HEAD checkout and still cleans additions (#3825)',
+    pattern: /unrestored\.push\(`\$\{pathspec\} \(\$\{String\(err\.message\)/,
+  },
+  {
     // The cleanup must not delete a file the user already had staged before the
     // update ran, only additions the update itself introduced (#2015 review).
     name: 'rollback cleanup skips pre-update staged paths (protectedPaths) (#2015)',
     pattern: /if \(protectedPaths\.has\(file\)\) continue;/,
   },
   {
-    name: 'revertPaths receives the pre-update snapshot at its call sites (#2015)',
-    pattern: /revertPaths\(updated, initialStatusPaths\)/,
+    // The preserved files ride along: a bare `git checkout HEAD -- <dir>` would
+    // reset an uncommitted edit the update had kept out of its checkout (#2337).
+    name: 'revertPaths receives the pre-update snapshot and the preserved files at its call sites (#2015)',
+    // restoreExclusions = preservedPaths + every pre-update-dirty path, so the
+    // preserved files still reach the call through it.
+    pattern: /revertPaths\(updated, initialStatusPaths, \{ exclude: restoreExclusions \}\)/,
   },
   {
     // -z output is NUL-delimited/unquoted, so a path with spaces or newlines is
@@ -713,8 +767,9 @@ if (appearsInOrder(applySource, [pairCall, 'pruneStaleTargetRefs();'])) {
 
 if (appearsInOrder(applySource, [
   pairCall,
-  "remoteUpdaterSource = git('show', `${targetCommit}:update-system.mjs`);",
-  "remoteSystemPaths = assertCanonicalManifestPaths(remoteSystemPaths, 'Target SYSTEM_PATHS');",
+  "git('show', `${targetCommit}:update-system.mjs`);",
+  'manifestSystemPathsAt(targetCommit)',
+  "remoteSystemPaths = assertCanonicalManifestPaths(remoteSystemPaths, `Target SYSTEM_PATHS (${remoteManifestFile})`);",
   'const validatedManifestPaths = assertCanonicalManifestPaths(',
   "'Merged updater manifest',",
   "resolveReexecCheckout(targetCommit, 'update-system.mjs')",
@@ -733,6 +788,7 @@ if (appearsInOrder(rollbackSource, [
   'targetRef = targetRefForBackup(latest);',
   "git('show-ref', '--verify', '--quiet', targetRef);",
   "git('show', `${targetRef}:update-system.mjs`);",
+  'manifestSystemPathsAt(targetRef)',
   'manifestTreeFiles(safeTargetPaths, targetRef, userPaths,',
 ]) && !/\b(?:git|gitQuiet|gitShowRaw)\([^)]*\bFETCH_HEAD\b[^)]*\)/s.test(rollbackSource)) {
   pass('rollback derives target removals only from the durable backup-paired ref, never FETCH_HEAD');

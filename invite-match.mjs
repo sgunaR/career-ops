@@ -24,24 +24,30 @@
  * script that already references `invite-match.mjs` (e.g. #1495's own
  * history) — left as a maintainer call, not blocking.
  *
+ * Also reports interview rules found in the invite (`constraints`, #5732):
+ * read-only tags like [constraint:no-ai]; --apply never writes them.
+ *
  * Run: node invite-match.mjs < invite.txt          (JSON to stdout)
  *      node invite-match.mjs --file invite.txt
  *      echo "..." | node invite-match.mjs --summary
- *      node invite-match.mjs --apply [--id N]      (rejection-classified matches only; advances status to Rejected)
+ *      node invite-match.mjs --apply [--id N]      (advances a matched application to Interview or Rejected)
+ *      node invite-match.mjs --no-clarification-draft   (omit the pre-interview clarification draft)
  *      node invite-match.mjs --self-test
  *
  * Issue #1495, #2098 — github.com/career-ops-hq/career-ops
  */
 
 import { readFileSync, existsSync } from 'fs';
-import { join, dirname } from 'path';
+import { join, dirname, resolve, relative, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
-import { resolveColumns, parseTrackerRow, extractReqNumber } from './tracker-parse.mjs';
+import { resolveColumns, parseTrackerRow, extractReqNumber, trackerRowIdentity } from './tracker-parse.mjs';
 import { getCareerOpsRoot, resolveTrackerPath } from './path-resolver.mjs';
 import { validateFlags } from './lib/cli-flags.mjs';
 import { isMainModule } from './lib/is-main-module.mjs';
 import { LEGAL_SUFFIXES, GENERIC_DESCRIPTORS } from './tracker-utils.mjs';
+import { inviteEvidence } from './lib/invite-evidence.mjs';
+import { parseDate } from './lib/parse-date.mjs';
 
 const CAREER_OPS = getCareerOpsRoot();
 // Sibling scripts live next to this file in the *code* checkout, which is a
@@ -62,12 +68,13 @@ const args = process.argv.slice(2);
 // validateFlags() (#2775). Order matters: the unrecognized-flag check runs
 // BEFORE the --help check, so `--help --bogus` still errors instead of
 // printing usage and exiting 0.
-const KNOWN_FLAGS = ['--summary', '--self-test', '--file', '--apply', '--id', '--help', '-h'];
+const KNOWN_FLAGS = ['--summary', '--self-test', '--file', '--apply', '--id', '--no-clarification-draft', '--help', '-h'];
 const USAGE = `Usage:
   node invite-match.mjs < invite.txt          # JSON to stdout
   node invite-match.mjs --file invite.txt     # read invite text from a file
   node invite-match.mjs --summary             # human-readable summary instead of JSON
-  node invite-match.mjs --apply [--id N]      # rejection-classified matches only; advances status to Rejected
+  node invite-match.mjs --apply [--id N]      # advances a matched application to Interview or Rejected
+  node invite-match.mjs --no-clarification-draft  # invites only: omit the pre-interview clarification email draft
   node invite-match.mjs --self-test           # run the built-in self-test suite
   node invite-match.mjs --help                # print this usage block and exit
   node invite-match.mjs -h                    # same as --help`;
@@ -89,38 +96,48 @@ const USAGE = `Usage:
 // silent-ignore failure mode this issue exists to close, just moved to a
 // different spelling. Leaving them out means that form is rejected loudly
 // as an unrecognized flag instead.
+// These are read only when this file is the process entry point. They used to
+// be assigned (and process.exit) at import time. check-liveness.mjs imports
+// scan.mjs, which imports normalizeCompanyName from here, so
+// `node check-liveness.mjs --file` died with "invite-match: --file requires a
+// path argument" before check-liveness looked at its own argv.
+let summaryMode = false;
+let selfTestMode = false;
+let noClarificationDraft = false;
+let filePathArg = null;
+let applyMode = false;
+let idArg = null;
+
 if (isMainModule(import.meta.url)) {
   validateFlags(args, KNOWN_FLAGS, USAGE);
-}
 
-const summaryMode = args.includes('--summary');
-const selfTestMode = args.includes('--self-test');
-const fileIdx = args.indexOf('--file');
-// Treat a following recognized flag (e.g. `--file --summary`) the same as a
-// missing value — otherwise it's silently accepted as the path and produces
-// a confusing "file not found: --summary" instead of the clearer error below.
-if (fileIdx !== -1 && (args[fileIdx + 1] === undefined || args[fileIdx + 1].startsWith('--'))) {
-  console.error('invite-match: --file requires a path argument');
-  process.exit(1);
-}
-const filePathArg = fileIdx !== -1 ? args[fileIdx + 1] : null;
+  summaryMode = args.includes('--summary');
+  selfTestMode = args.includes('--self-test');
+  noClarificationDraft = args.includes('--no-clarification-draft');
+  const fileIdx = args.indexOf('--file');
+  // Treat a following recognized flag (e.g. `--file --summary`) the same as a
+  // missing value — otherwise it's silently accepted as the path and produces
+  // a confusing "file not found: --summary" instead of the clearer error below.
+  if (fileIdx !== -1 && (args[fileIdx + 1] === undefined || args[fileIdx + 1].startsWith('--'))) {
+    console.error('invite-match: --file requires a path argument');
+    process.exit(1);
+  }
+  filePathArg = fileIdx !== -1 ? args[fileIdx + 1] : null;
 
-// --apply advances a matched tracker row's status to Rejected — scoped to
-// that transition only (see issue #2098). It is deliberately NOT the general
-// #1960 "advance to Interview" flag: that issue is unclaimed and unimplemented
-// here, so an invite-classified match is never auto-applied by this flag.
-const applyMode = args.includes('--apply');
-const idIdx = args.indexOf('--id');
-if (idIdx !== -1 && (args[idIdx + 1] === undefined || args[idIdx + 1].startsWith('--'))) {
-  console.error('invite-match: --id requires a tracker # argument');
-  process.exit(1);
+  // Both transitions use the same matching and write path.
+  applyMode = args.includes('--apply');
+  const idIdx = args.indexOf('--id');
+  if (idIdx !== -1 && (args[idIdx + 1] === undefined || args[idIdx + 1].startsWith('--'))) {
+    console.error('invite-match: --id requires a tracker # argument');
+    process.exit(1);
+  }
+  const idArgRaw = idIdx !== -1 ? args[idIdx + 1] : null;
+  if (idArgRaw !== null && !/^\d+$/.test(idArgRaw)) {
+    console.error('invite-match: --id must be a tracker # (integer)');
+    process.exit(1);
+  }
+  idArg = idArgRaw !== null ? parseInt(idArgRaw, 10) : null;
 }
-const idArgRaw = idIdx !== -1 ? args[idIdx + 1] : null;
-if (idArgRaw !== null && !/^\d+$/.test(idArgRaw)) {
-  console.error('invite-match: --id must be a tracker # (integer)');
-  process.exit(1);
-}
-const idArg = idArgRaw !== null ? parseInt(idArgRaw, 10) : null;
 
 // Statuses ranked above others when disambiguating same-company candidates —
 // an active application is a far more likely invite match than one already
@@ -295,23 +312,106 @@ export function extractCompany(text) {
  * not necessarily the email send date). Only matches unambiguous ISO or
  * "Month D, YYYY" forms — anything else is left for the human to read.
  *
+ * A date that does not exist on the calendar ("February 31, 2026",
+ * "2026-13-45") is skipped rather than reported: it is a typo or not a date,
+ * and returning it would show the user a day that cannot be the interview.
+ *
  * @param {string} text
  * @returns {string|null} YYYY-MM-DD or null.
  */
 export function extractDate(text) {
   if (!text) return null;
-  const iso = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
-  if (iso) return iso[0];
+  for (const iso of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) {
+    if (parseDate(iso[0])) return iso[0];
+  }
 
-  const months = 'January|February|March|April|May|June|July|August|September|October|November|December';
-  const named = text.match(new RegExp(`\\b(${months})\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`, 'i'));
-  if (named) {
-    const monthIdx = new Date(`${named[1]} 1, 2000`).getMonth() + 1;
+  const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  for (const named of text.matchAll(new RegExp(`\\b(${months.join('|')})\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`, 'gi'))) {
+    const month = String(months.indexOf(named[1].toLowerCase()) + 1).padStart(2, '0');
     const day = String(named[2]).padStart(2, '0');
-    const month = String(monthIdx).padStart(2, '0');
-    return `${named[3]}-${month}-${day}`;
+    const date = `${named[3]}-${month}-${day}`;
+    if (parseDate(date)) return date;
   }
   return null;
+}
+
+const SCHEDULE_DATE_PATTERNS = [
+  /(?:interview|round|screen|session|call|chat|meeting)\s+(?:scheduled\s+)?(?:for|on|at|is\s+on)\s+([^\n\r;]{1,60})/i,
+  /scheduled\s+(?:our\s+)?(?:interview|call|conversation|meeting|chat\s+)?(?:for|on)\s+([^\n\r;]{1,60})/i,
+  /see\s+you\s+(?:on\s+)?([^\n\r;]{1,60})/i,
+  /(?:speaking|meeting|chatting)\s+(?:with\s+[^\n,;]+\s+)?(?:on\s+)([^\n\r;]{1,60})/i,
+  /confirmed\s+for\s+([^\n\r;]{1,60})/i,
+  /(?:interview|appointment)\s+date\s*[:\-]\s*([^\n\r;]{1,60})/i,
+  /(?:date\s+(?:and|&)\s+time|time\s+(?:and|&)\s+date)\s*[:\-]\s*([^\n\r;]{1,60})/i,
+  /(?:taking\s+place|holding)\s+on\s+([^\n\r;]{1,60})/i,
+  /look(?:ing)?\s+forward\s+to\s+(?:meeting|speaking|interviewing|seeing\s+you)\s+(?:on\s+)?([^\n\r;]{1,60})/i,
+];
+
+// Keep the general date signal used for matching separate from the date
+// written to the tracker, which must be tied to the interview schedule.
+export function extractInterviewDate(text) {
+  const body = String(text ?? '').replace(/^(?:sent|date|received|from|to|subject|cc|bcc)[ \t]*:[^\r\n]*/gim, '');
+  for (const pattern of SCHEDULE_DATE_PATTERNS) {
+    const match = body.match(pattern);
+    // Keep a time abbreviation intact when it leads into a date.
+    const schedule = match?.[1].replace(/\b([ap])\.m\.(?=[ \t]+(?:on\b|[a-z]+[ \t]+\d|\d{4}-))/gi, '$1m')
+      .split(/[.!?](?=\s|$)/, 1)[0];
+    const date = extractDate(schedule);
+    if (date) return date;
+  }
+  return null;
+}
+
+const INTERVIEWER_PATTERNS = [
+  /(?:^|\n)\s*interviewers?(?:\(s\))?\s*[:\-]\s*([^\n\r;]+)/i,
+  /(?:^|\n)\s*(?:speaking|meeting|chatting)\s+with\s*[:\-]\s*([^\n\r;]+)/i,
+  /\b(?:you(?:'ll| will)? be )?(?:speaking|meeting|chatting)\s+with\s+([\p{Lu}\p{Lo}][\p{L}\p{M}' -]{1,40}?)(?:[.,\n\r]|\s+(?:from|at|on|via|regarding|about|to)\s|$)/iu,
+  /\binterview(?:ing)?\s+with\s+([\p{Lu}\p{Lo}][\p{L}\p{M}' -]{1,40}?)\s+(?:at|from)\s+[\p{Lu}\p{Lo}]/iu,
+];
+
+const NON_INTERVIEWER_WORDS = new Set([
+  'us', 'me', 'our team', 'the team', 'the hiring team', 'the interview panel',
+  'the recruiter', 'a recruiter', 'someone', 'everyone', 'hr', 'talent acquisition',
+]);
+
+/**
+ * Best-effort extraction of an interviewer name from raw invite email text (#1960).
+ * Only returns plausible person names; returns null if nothing plausible is found.
+ *
+ * @param {string} text - Raw pasted invite email text.
+ * @param {string|null} [company] - Extracted company name to prevent false matches.
+ * @returns {string|null}
+ */
+export function extractInterviewer(text, company = null) {
+  if (!text) return null;
+  const compNorm = company ? company.toLowerCase().trim() : null;
+  for (const pattern of INTERVIEWER_PATTERNS) {
+    const m = text.match(pattern);
+    if (m && m[1]) {
+      const candidate = m[1].trim().replace(/[.,;:]+$/, '');
+      if (candidate.length >= 2 && candidate.length <= 50) {
+        const lower = candidate.toLowerCase();
+        if (NON_INTERVIEWER_WORDS.has(lower)) continue;
+        if (compNorm && (lower === compNorm || lower.includes(compNorm))) continue;
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Format the note text to record in the tracker row for an Interview transition (#1960).
+ *
+ * @param {{date?: string|null, interviewer?: string|null}} [signals]
+ * @returns {string}
+ */
+export function formatInviteNote(signals = {}) {
+  const { date, interviewer } = signals;
+  if (date && interviewer) return `Interview: ${date} with ${interviewer}`;
+  if (date) return `Interview: ${date}`;
+  if (interviewer) return `Interview with ${interviewer}`;
+  return 'Interview scheduled';
 }
 
 // The req branch's optional `id` carries its own leading `\s*` INSIDE the
@@ -583,20 +683,25 @@ const REJECTION_PHRASES_WEAK = [
   'unable to offer you',
 ];
 
-// Phrasings that suggest an interview invite. Mirrors the rejection phrase
-// lists above for
-// the opposite case; extractCompany's own patterns already do the real work
-// of the invite path, so this list exists purely for classification.
-const INVITE_PHRASES = [
+// Strong-tier interview invite phrasings: unambiguous ATS or recruiter
+// invite language that clearly indicates an interview invitation.
+const INVITE_PHRASES_STRONG = [
   'schedule your phone screen',
   'schedule your interview',
-  'phone screen',
-  'interviewing with',
-  'interview with',
-  'would like to invite you',
   'invite you to interview',
+  'invite you to a phone screen',
+  'invitation to interview',
+  'your interview is scheduled',
+];
+
+const INVITE_PHRASES_WEAK = [
+  'would like to invite you',
+  'invite you to schedule',
   'next steps in the interview process',
   'move you forward to the next round',
+  'interviewing with',
+  'interview with',
+  'phone screen',
   'like to set up a time',
   'like to set up a call',
   'book a time',
@@ -605,8 +710,7 @@ const INVITE_PHRASES = [
 /**
  * Classify pasted email text as `invite`, `rejection`, or `unknown`, and
  * report which phrase(s) drove the call — so a human/agent can sanity-check
- * a `rejection` classification before `--apply` performs its irreversible
- * tracker write (#2098, CodeRabbit review on PR #2100).
+ * a classification before `--apply` performs its tracker write (#2098, #1960).
  *
  * Rejection requires either a strong phrase (unambiguous on its own) or two
  * distinct corroborating-only phrases together — a single corroborating-only
@@ -618,13 +722,13 @@ const INVITE_PHRASES = [
  * (e.g. a rejection that references an earlier phone screen: "Thank you for
  * interviewing with us. Unfortunately, we regret to inform you...") is
  * classified `rejection`: that language is the more decisive signal of the
- * two, and it is also the only classification the --apply path acts on.
+ * two.
  *
- * `phraseStrength` reports whether a `rejection` classification was driven by
- * a strong (unambiguous-on-its-own) phrase or only by weak corroborating
- * phrases — the `--apply` confidence gate on a sole fuzzy-matched candidate
- * requires `'strong'` before auto-writing Rejected (#2100 CodeRabbit review,
- * see selectApplyTarget()). `null` for non-`rejection` classifications.
+ * `phraseStrength` reports whether a `rejection` or `invite` classification was
+ * driven by a strong (unambiguous-on-its-own) phrase or only by weak
+ * corroborating phrases — the `--apply` confidence gate on a sole candidate
+ * requires `'strong'` before auto-writing (#2100 CodeRabbit review, see
+ * selectApplyTarget()). `null` for `unknown` classifications.
  *
  * @param {string} text - Raw pasted email text.
  * @returns {{classification: 'invite'|'rejection'|'unknown', matchedPhrases: string[], phraseStrength: 'strong'|'weak'|null}}
@@ -644,10 +748,101 @@ export function classifyEmail(text) {
     };
   }
 
-  const inviteMatches = INVITE_PHRASES.filter(p => lower.includes(p));
-  if (inviteMatches.length > 0) return { classification: 'invite', matchedPhrases: inviteMatches, phraseStrength: null };
+  const strongInviteMatches = INVITE_PHRASES_STRONG.filter(p => new RegExp(`\\b${p}\\b`, 'i').test(text));
+  const weakInviteMatches = INVITE_PHRASES_WEAK.filter(p => new RegExp(`\\b${p}\\b`, 'i').test(text));
+  const isStrongInvite = strongInviteMatches.length > 0;
+  const isInvite = isStrongInvite || weakInviteMatches.length > 0;
+  if (isInvite) {
+    return {
+      classification: 'invite',
+      matchedPhrases: [...strongInviteMatches, ...weakInviteMatches],
+      phraseStrength: isStrongInvite ? 'strong' : 'weak',
+    };
+  }
 
   return { classification: 'unknown', matchedPhrases: [], phraseStrength: null };
+}
+
+// --- Interview constraints (#5732) ---
+
+// Phrase matching only (zero-token, no network). Each detector is deliberately
+// narrow: "silence stays silence" -- a constraint is reported only when the
+// invite says it. Keys are stable; the tag form `[constraint:<key>]` mirrors
+// the `[process-friction]` convention parsed by process-quality.mjs.
+// A duration counts as the interview's length only when the text ties it to the
+// interview: a length verb or noun right before it ("lasts 30 minutes", "plan for
+// 45 minutes", "Duration: 30 minutes"), an adjective form ("a 45-minute interview",
+// "30 minutes long"), or a bracketed length ("(30 minutes)"). Other intervals --
+// "join 10 minutes early", "reply within 24 hours", "starts 30 minutes after the
+// assessment" -- have no such tie, so they never suppress length-not-stated.
+const LENGTH_CONTEXT = /\b(?:last|lasts|lasting|take|takes|taking|run|runs|running|duration|length|scheduled for|set for|plan for|allow|allot|allocate|expect|approximately|about|around|up to|for)\b[^.\n]{0,25}?\b\d+(?:\.\d+)?\s*[-–]?\s*(?:minutes?|mins?|hours?|hrs?)\b/i;
+const LENGTH_ADJECTIVE = /\b\d+(?:\.\d+)?\s*[-–]?\s*(?:minutes?|mins?|hours?|hrs?)\s*[-–]?\s*(?:long\b|(?:interview|call|conversation|session|meeting|chat|screen|screening|assessment)\b)/i;
+const LENGTH_BRACKETED = /\(\s*\d+(?:\.\d+)?\s*[-–]?\s*(?:minutes?|mins?|hours?|hrs?)\s*\)/i;
+const LENGTH_NAMED = /\b(?:half|one|an)[-\s]hour\b/i;
+function statesDuration(text) {
+  // "The interview will be 30 minutes": an interview noun + copula + duration.
+  const copula = /\b(?:interview|call|conversation|session|meeting|chat|screen|screening|assessment)\s+(?:will\s+be|would\s+be|should\s+be|is|runs?)\s+(?:about\s+|around\s+|approximately\s+)?\d+(?:\.\d+)?\s*[-–]?\s*(?:minutes?|mins?|hours?|hrs?)\b/i;
+  return LENGTH_CONTEXT.test(text) || LENGTH_ADJECTIVE.test(text) || LENGTH_BRACKETED.test(text) || LENGTH_NAMED.test(text) || copula.test(text);
+}
+
+const NAME = "[\\p{Lu}][\\p{L}'.-]*(?:\\s+[\\p{Lu}][\\p{L}'.-]*){0,3}";
+const DASH = "\\s*[-\\u2013\\u2014,]\\s*";
+// "with Jordan Reyes - Director of X and Sam Ito - Manager of Y"
+const PANEL_LINE = new RegExp(`\\bwith\\s+(${NAME}${DASH}[^\\n]+)`, 'u');
+const PANEL_SPLIT = new RegExp(`\\s+and\\s+(?=${NAME}${DASH})`, 'u');
+const PANEL_DASH = new RegExp(DASH, 'u');
+
+const CONSTRAINT_DETECTORS = [
+  // The prohibition must sit in the same sentence as the AI-tool mention.
+  { key: 'no-ai', test: t => /\b(?:ai|artificial intelligence|chatgpt|copilot|generative)\b[^.\n]{0,120}\b(?:not (?:be )?(?:permitted|allowed)|(?<!\bnot\s)(?<!n't\s)(?<!\bno longer\s)(?:prohibited|forbidden)|not be used)\b/i.test(t)
+      || /\b(?:not (?:be )?(?:permitted|allowed)|prohibited|forbidden|may not use|do not use|must not use)\b[^.\n]{0,80}\b(?:ai|artificial intelligence|chatgpt|copilot)\b/i.test(t) },
+  { key: 'recorded', test: t => /\b(?:will|may) be (?:audio[- ]?|video[- ]?)?recorded\b|\bwe (?:will|may) record\b|\bthis (?:interview|call|session|meeting) is (?:being )?recorded\b/i.test(t) },
+  { key: 'no-recording', test: t => /\b(?:recording|recordings)\b[^.\n]{0,60}\b(?:not (?:be )?(?:permitted|allowed)|prohibited)\b|\b(?:do not|don't|may not|must not) (?:record|screenshot)\b|\bno recording\b/i.test(t) },
+  { key: 'camera-required', test: t => /\bcamera\b[^.\n]{0,40}\b(?:(?<!\bnot\s)(?<!n't\s)(?<!\bno longer\s)(?:required|mandatory)|must be on|on throughout)\b|\b(?:required|must|please) (?:to )?(?:have|keep|turn on|enable)\b[^.\n]{0,30}\b(?:camera|video on)\b|\bvideo (?:must be|required)\b/i.test(t) },
+  { key: 'test-link', test: t => /\b(?:test|check|try)\b[^.\n]{0,40}\b(?:link|connection|audio|video|setup)\b[^.\n]{0,40}\b(?:before(?:hand)?|ahead of|in advance|prior to)\b/i.test(t) },
+  { key: 'id-required', test: t => /\b(?:photo |government[- ]issued |valid )?(?:id|identification)\b[^.\n]{0,40}\b(?:(?<!\bnot\s)(?<!n't\s)(?<!\bno longer\s)required|must|will be (?:checked|verified|requested))\b|\b(?:bring|have|present|show)\b[^.\n]{0,40}\b(?:photo id|government[- ]issued id|identification)\b/i.test(t) },
+];
+
+// Untitled list: "with Jordan Reyes and Sam Ito" / "with A B, C D and E F".
+// Product and platform words are not interviewers.
+const PANEL_UNTITLED = new RegExp(`\\bwith\\s+(${NAME}(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)${NAME}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)${NAME})*)`, 'u');
+const NOT_A_PERSON = /\b(?:teams|zoom|google|meet|microsoft|webex|skype|outlook|calendar|link|phone|video|camera|team|hr|recruiter|us|me)\b/i;
+function extractPanel(text) {
+  const m = text.match(PANEL_LINE);
+  if (m) {
+    const people = m[1].replace(/[.\s]+$/, '').split(PANEL_SPLIT).map(p => p.trim()).filter(Boolean);
+    if (people.length >= 2) return people.map(p => p.split(PANEL_DASH)[0].trim());
+  }
+  const u = text.match(PANEL_UNTITLED);
+  if (!u) return null;
+  const names = u[1].split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*/).map(n => n.replace(/[.\s]+$/, '').trim()).filter(Boolean);
+  if (names.length < 2 || names.some(n => NOT_A_PERSON.test(n))) return null;
+  return names;
+}
+
+/**
+ * Extract the interview's rules from pasted invite text by phrase matching.
+ * Returns an array of `{key, tag, detail?}` in a fixed order. Keys: no-ai,
+ * recorded, no-recording, camera-required, test-link, id-required, panel
+ * (detail = names), length-not-stated. Empty/non-string input returns [];
+ * `length-not-stated` is only added when the text is non-empty and reads like
+ * an invite (so unrelated text does not gain a spurious constraint).
+ *
+ * @param {string} text
+ * @param {{classification?: string}} [options] - the caller's final classification
+ *   (analyzeInvite's evidence pass can promote an email to `invite`); defaults to classifyEmail's.
+ * @returns {Array<{key: string, tag: string, detail?: string}>}
+ */
+export function extractConstraints(text, options = {}) {
+  if (!text || typeof text !== 'string') return [];
+  const out = [];
+  const add = (key, detail) => out.push({ key, tag: `[constraint:${key}]`, ...(detail ? { detail } : {}) });
+  for (const { key, test } of CONSTRAINT_DETECTORS) if (test(text)) add(key);
+  const panel = extractPanel(text);
+  if (panel) add('panel', panel.join('; '));
+  const classification = options.classification ?? classifyEmail(text).classification;
+  if (classification === 'invite' && !statesDuration(text)) add('length-not-stated');
+  return out;
 }
 
 // --- Tracker loading ---
@@ -692,7 +887,7 @@ export function matchInvite(signals, trackerRows) {
     // boost it above any name-only match (including another exact name
     // match without the req ID). Match the whole ID token, so JR1234 cannot
     // also boost a different requisition JR12345 or JR1234-A. Preserve the
-    // shared parser's explicit glued labels (req_JR1234), but require the
+    // shared parser's explicit glued labels (req_JR1234, reqJR1234), but require the
     // whole suffix. A bare JR1234 is an ID, not a label for numeric ID 1234;
     // after a separate label, REQ-1234 is itself the ID, not another label.
     // Compared case-insensitively: the invite
@@ -703,7 +898,7 @@ export function matchInvite(signals, trackerRows) {
       && row.notes.toLowerCase().split(/[^a-z0-9_-]+/)
         .filter(token => /[a-z0-9]/.test(token)).some((token, index, tokens) =>
         token === reqId || (!/^(?:(?:requisition|req|job(?:id)?|posting(?:id)?|ref(?:erence)?|jr|id)[_-]*|r_[_-]*)$/.test(tokens[index - 1] || '')
-          && /^(?:(?:requisition|req|job(?:id)?|posting(?:id)?|ref(?:erence)?)[_-]|r_)/.test(token)
+          && /^(?:(?:requisition|req|job(?:id)?|posting(?:id)?|ref(?:erence)?)[_-]?|r_)/.test(token)
           && token.endsWith(reqId) && extractReqNumber(token)?.toLowerCase() === reqId))) {
       confidence += 0.5;
     }
@@ -734,6 +929,150 @@ export function matchInvite(signals, trackerRows) {
   return scored;
 }
 
+// --- Pre-interview clarification draft (#6092) ---
+
+// Locale-keyed so a market mode can add its own wording later; English only for
+// now. Placeholders are literal bracketed text the candidate fills in.
+const CLARIFICATION_TEMPLATES = {
+  en: {
+    subject: (company, role) => `Questions ahead of the ${role} interview at ${company}`,
+    greeting: name => (name ? `Hello ${name},` : 'Hello,'),
+    intro: (company, role) =>
+      `Thank you for the invitation to interview for the ${role} position at ${company}. I am looking forward to it, and I would like to prepare well. Could you share a few details beforehand?`,
+    questions: [
+      'Who does this role report to?',
+      'What are the main deliverables expected in the first three months?',
+      'Is the posting the full scope of the role, or are there responsibilities beyond what it lists?',
+    ],
+    closing: 'Thank you, and I look forward to speaking with you.',
+    signoff: 'Best regards,\n[Your name]',
+  },
+};
+const PLACEHOLDER_COMPANY = '[company]';
+const PLACEHOLDER_ROLE = '[role]';
+
+const REPORTING_LINE_STATED = /\b(?:reports?\s+(?:directly\s+)?to|reporting\s+(?:line|to|structure)|you\s+will\s+report|will\s+report\s+to)\b/i;
+const DELIVERABLES_STATED = /\b(?:deliverables?|first\s+(?:three|3|90|ninety)\s+(?:months?|days?)|first\s+(?:quarter|90\s*days)|key\s+responsibilities|responsibilities\s+(?:include|are)|you\s+will\s+be\s+responsible)\b/i;
+
+// Text that came from the invite is untrusted: only ever let a short, plain
+// name through, never anything carrying a link, address, or line break.
+function safeName(value, maxLen) {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  if (!v || v.length > maxLen) return null;
+  if (!/^[\p{L}][\p{L}0-9 '&.,-]*$/u.test(v)) return null;
+  if (/https?|www\.|@/i.test(v)) return null;
+  return v;
+}
+
+// Tracker cells are the user's own data, so they get a wider allowlist than
+// invite-derived text (parentheses, slashes, digits, combining marks), with the
+// same hard stops: length, control characters, links and addresses.
+const TRACKER_NAME_RE = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} '&.,()+\/#:;\u{2019}\u{2013}\u{2014}-]*$/u;
+function safeTrackerName(value, maxLen) {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  if (!v || v.length > maxLen) return null;
+  if (/[\p{Cc}\u{2028}\u{2029}]/u.test(v)) return null;
+  if (!TRACKER_NAME_RE.test(v) || /https?|www\.|@/i.test(v)) return null;
+  return v;
+}
+
+// A contact name is used only when the invite names one in a place a sender
+// belongs: a From: line, or a sign-off followed by a name line. First name only.
+function extractContactName(text) {
+  const NAME_ONLY = /^[\p{Lu}][\p{L}'.-]*(?:\s+[\p{Lu}][\p{L}'.-]*){0,2}$/u;
+  // Sender labels that name a team or organisation, not a person. Deliberately
+  // not NOT_A_PERSON, whose "link" would reject real surnames.
+  const NOT_A_CONTACT = /\b(?:careers?|recruit(?:er|ers|ing|ment)|talent|hiring|resources|team|support|notifications?|hr|staffing)\b/i;
+  const firstName = raw => {
+    const t = raw.trim();
+    if (!NAME_ONLY.test(t) || NOT_A_CONTACT.test(t)) return null;
+    return safeName(t, 40)?.split(/\s+/)[0] ?? null;
+  };
+  const from = text.match(/^\s*from\s*:\s*([^\n<]+?)\s*(?:<[^>\n]*>)?\s*$/im);
+  const fromName = from ? firstName(from[1]) : null;
+  if (fromName) return fromName;
+  // A rejected From: label (e.g. a team) falls through to the sign-off.
+  const sign = text.match(/\n\s*(?:best(?: regards)?|kind regards|regards|thanks|thank you|sincerely|cheers)\s*,?\s*\n\s*([^\n]+)\s*(?:\n|$)/i);
+  return sign ? firstName(sign[1]) : null;
+}
+
+// The report cell is a markdown link; resolve it against each root in turn.
+// Reads only local .md files that stay inside one of those roots.
+function readReportHeader(reportCell, roots) {
+  const href = typeof reportCell === 'string' ? reportCell.match(/\]\(([^)\s]+)\)/)?.[1] : null;
+  if (!href || !href.toLowerCase().endsWith('.md') || /^[a-z]+:/i.test(href)) return '';
+  for (const root of roots) {
+    const full = resolve(root, href);
+    const rel = relative(root, full);
+    if (rel.startsWith('..') || isAbsolute(rel)) continue;
+    try {
+      if (existsSync(full)) return readFileSync(full, 'utf-8').split('\n').slice(0, 40).join('\n');
+    } catch { /* unreadable report: treat as no record */ }
+  }
+  return '';
+}
+
+/**
+ * Build the pre-interview clarification email draft (subject + body) for an
+ * invite-classified analysis. Pure and offline: reads only the analysis, the
+ * invite text, and (optionally) the matched row's report header. Never sends.
+ *
+ * Company/role come from the tracker row only when exactly one candidate
+ * matched with an exact company-name match; otherwise the role is left as a
+ * `[role]` placeholder rather than guessed.
+ *
+ * @param {object} analysis - Result of analyzeInvite (before clarificationDraft is added).
+ * @param {string} text - The pasted invite text.
+ * @param {{row?: object|null, readReport?: (row: object) => string, lang?: string}} [options]
+ * @returns {{subject: string|null, body: string|null, skipped: boolean, skipReason: string|null}|null}
+ */
+export function buildClarificationDraft(analysis, text, options = {}) {
+  if (!analysis || analysis.classification !== 'invite') return null;
+  const tpl = CLARIFICATION_TEMPLATES[options.lang] || CLARIFICATION_TEMPLATES.en;
+  const skip = reason => ({ subject: null, body: null, skipped: true, skipReason: reason });
+  const invite = typeof text === 'string' ? text : '';
+
+  const candidates = analysis.candidates || [];
+  const confident = candidates.length === 1 && candidates[0].nameScore === 1 ? candidates[0] : null;
+
+  if (confident && options.row) {
+    const row = options.row;
+    if (REPORTING_LINE_STATED.test(row.notes || '')) {
+      return skip(`tracker row #${row.num} notes already record a reporting line`);
+    }
+    const header = options.readReport ? options.readReport(row) : '';
+    if (REPORTING_LINE_STATED.test(header)) {
+      return skip(`report for tracker row #${row.num} already records a reporting line`);
+    }
+  }
+  if (REPORTING_LINE_STATED.test(invite) && DELIVERABLES_STATED.test(invite)) {
+    return skip('the invite already states the reporting line and deliverables');
+  }
+
+  let company = null;
+  let role = null;
+  if (confident) {
+    company = safeTrackerName(confident.company, 60);
+    role = safeTrackerName(confident.role, 80);
+  } else {
+    // No tracker fallback outside an exact single match.
+    company = safeName(analysis.signals?.company, 60);
+  }
+  company = company || PLACEHOLDER_COMPANY;
+  role = role || PLACEHOLDER_ROLE;
+
+  const lines = [
+    tpl.greeting(extractContactName(invite)), '',
+    tpl.intro(company, role), '',
+    ...tpl.questions.map((q, i) => `${i + 1}. ${q}`), '',
+    tpl.closing, '',
+    tpl.signoff,
+  ];
+  return { subject: tpl.subject(company, role), body: lines.join('\n'), skipped: false, skipReason: null };
+}
+
 /**
  * End-to-end: parse invite text, load the tracker, return ranked candidates
  * plus the signals that were extracted (so the caller/CLI can show what was
@@ -741,11 +1080,13 @@ export function matchInvite(signals, trackerRows) {
  *
  * @param {string} text - Raw invite/rejection email text.
  * @param {Array<object>} [trackerRows] - Injectable for tests; defaults to loadTracker().
- * @returns {{signals: object, classification: 'invite'|'rejection'|'unknown', matchedPhrases: string[], phraseStrength: 'strong'|'weak'|null, candidates: Array<object>}}
+ * @param {{clarificationDraft?: boolean, readReport?: (row: object) => string}} [options] - clarificationDraft:false suppresses the draft (`--no-clarification-draft`); readReport is injectable for tests.
+ * @returns {{signals: object, classification: 'invite'|'rejection'|'unknown', matchedPhrases: string[], phraseStrength: 'strong'|'weak'|null, candidates: Array<object>, constraints: Array<{key: string, tag: string, detail?: string}>, clarificationDraft: object|null}}
  */
-export function analyzeInvite(text, trackerRows = null) {
+export function analyzeInvite(text, trackerRows = null, options = {}) {
+  const company = extractCompany(text);
   const signals = {
-    company: extractCompany(text),
+    company,
     date: extractDate(text),
     reqId: extractReqId(text),
     platform: extractPlatform(text),
@@ -753,32 +1094,68 @@ export function analyzeInvite(text, trackerRows = null) {
     // key above, so existing callers reading `signals.platform` etc. are
     // unaffected.
     isAIInterviewer: isAIInterviewerPlatform(text),
+    interviewer: extractInterviewer(text, company),
   };
   const rows = trackerRows ?? loadTracker();
   const candidates = matchInvite(signals, rows);
-  const { classification, matchedPhrases, phraseStrength } = classifyEmail(text);
-  return { signals, classification, matchedPhrases, phraseStrength, candidates };
+  const phrases = classifyEmail(text);
+  const { matchedPhrases, phraseStrength } = phrases;
+  // Evidence pass (#6167): a calendar invite, a booking link or a proposed time
+  // makes an invite of text the phrase list missed, and receipt or process
+  // wording with no such signal ("if there is a match, we will invite you")
+  // stops a confirmation reading as one. A rejection stays a rejection.
+  // A pasted email often keeps its headers: the Subject line is evidence too.
+  const subject = (String(text || '').match(/^[ \t]*(?:subject|betreff|тема)[ \t]*:[ \t]*(.+)$/im) || [])[1] || '';
+  const evidence = inviteEvidence({ subject: subject.trim(), text });
+  let classification = phrases.classification;
+  if (classification !== 'rejection') {
+    if (evidence.invite) classification = 'invite';
+    else if (classification === 'invite' && evidence.receipt) classification = 'unknown';
+  }
+  // Additive (#5732): top-level so every existing key keeps its shape. Read after
+  // the evidence pass, so a promoted invite still gets length-not-stated.
+  const constraints = extractConstraints(text, { classification });
+  const result = { signals, classification, matchedPhrases, phraseStrength, candidates, constraints };
+  // Additive (#6092): appended last so every existing key keeps its position.
+  // null unless the text is an invite and the draft was not suppressed.
+  let clarificationDraft = null;
+  if (options.clarificationDraft !== false) {
+    const row = candidates.length === 1 ? rows.find(r => r.num === candidates[0].appNumber) : null;
+    clarificationDraft = buildClarificationDraft(result, text, {
+      row,
+      readReport: options.readReport ?? (r => readReportHeader(r.report, [dirname(APPS_FILE), CAREER_OPS])),
+    });
+  }
+  // Additive (#6167): appended last, after clarificationDraft.
+  return { ...result, clarificationDraft, inviteEvidence: evidence };
 }
 
 /**
- * Advance a single tracker row's status to Rejected, reusing set-status.mjs
- * as a subprocess — the canonical, locked, atomic write path (#2098) — rather
- * than duplicating its row-rewrite/locking logic here. set-status.mjs already
- * imports its atomic-write and locking primitives from tracker-utils.mjs.
+ * Advance a single tracker row's status via set-status.mjs as a subprocess
+ * — the canonical, locked, atomic write path (#2098, #1960).
  *
  * Never call this on an ambiguous match — the CLI layer below is responsible
  * for confirming a single confident candidate (or an explicit --id) before
  * reaching this function.
  *
  * @param {number} appNumber - Tracker # to update (must be unambiguous).
- * @param {{appsFile?: string}} [options] - appsFile overrides CAREER_OPS_TRACKER for the child process (tests only).
+ * @param {string} newStatus - Target status ('Rejected', 'Interview', etc.).
+ * @param {{appsFile?: string, note?: string, expectStatus?: string, expectRow?: string}} [options] - appsFile overrides CAREER_OPS_TRACKER for the child process (tests only).
  * @returns {object} set-status.mjs's own --json result (or its structured error).
  */
-export function applyRejectionStatus(appNumber, options = {}) {
+export function applyStatusUpdate(appNumber, newStatus, options = {}) {
   const scriptPath = join(CAREER_OPS_CODE_ROOT, 'set-status.mjs');
   const env = options.appsFile ? { ...process.env, CAREER_OPS_TRACKER: options.appsFile } : process.env;
+  const cmdArgs = [scriptPath, '--row', String(appNumber), newStatus];
+  if (options.expectStatus) cmdArgs.push('--expect-status', options.expectStatus);
+  if (options.expectRow) cmdArgs.push('--expect-row', options.expectRow);
+  if (options.note !== undefined && options.note !== null && options.note !== '') {
+    cmdArgs.push('--note', options.note);
+  }
+  cmdArgs.push('--json');
+
   try {
-    const out = execFileSync(process.execPath, [scriptPath, String(appNumber), 'Rejected', '--json'], {
+    const out = execFileSync(process.execPath, cmdArgs, {
       encoding: 'utf-8', env,
       // Capture the child's stderr instead of letting execFileSync's default
       // inherit it. set-status.mjs's failWith writes the machine payload to
@@ -808,25 +1185,53 @@ export function applyRejectionStatus(appNumber, options = {}) {
 }
 
 /**
+ * Advance a single tracker row's status to Rejected, reusing set-status.mjs
+ * via applyStatusUpdate() — the canonical, locked, atomic write path (#2098).
+ *
+ * @param {number} appNumber - Tracker # to update (must be unambiguous).
+ * @param {{appsFile?: string}} [options] - appsFile overrides CAREER_OPS_TRACKER for the child process (tests only).
+ * @returns {object} set-status.mjs's own --json result (or its structured error).
+ */
+export function applyRejectionStatus(appNumber, options = {}) {
+  return applyStatusUpdate(appNumber, 'Rejected', options);
+}
+
+/**
+ * Advance a single tracker row's status to Interview, recording the interview
+ * date and interviewer in the notes column via applyStatusUpdate() (#2098, #1960).
+ *
+ * @param {number} appNumber - Tracker # to update (must be unambiguous).
+ * @param {object} [signals] - Extracted signals {date, interviewer, ...}.
+ * @param {{appsFile?: string, note?: string, expectStatus?: string, expectRow?: string}} [options] - appsFile overrides CAREER_OPS_TRACKER for the child process (tests only).
+ * @returns {object} set-status.mjs's own --json result (or its structured error).
+ */
+export function applyInviteStatus(appNumber, signals = {}, options = {}) {
+  const note = options.note !== undefined ? options.note : formatInviteNote(signals);
+  return applyStatusUpdate(appNumber, 'Interview', { ...options, note });
+}
+
+const CLOSED_STATUSES = new Set(['rejected', 'discarded', 'skip']);
+
+/**
  * Decide which (if any) candidate `--apply` should act on, given an
  * `analyzeInvite()` result and an optional `--id` override. Pure decision
  * logic, no I/O — pulled out of the CLI block so tests can drive every
  * branch directly (#2100 CodeRabbit review nitpick: this branch logic had no
  * direct test coverage).
  *
- * The single-candidate auto-select branch additionally requires a confidence
- * gate: the sole candidate is only auto-applied when it is an exact/confirmed
- * company-name match (`nameScore === 1`) AND the classification is backed by
- * a strong rejection phrase (`phraseStrength === 'strong'`), not just a weak
- * corroborating one. `matchInvite`'s fuzzy token-overlap scoring can return a
- * single low-confidence candidate for a loosely-worded company name — a
- * false auto-apply off a match that weak is the unsafe direction, since
- * `--apply` performs an irreversible tracker write (#2100 CodeRabbit review,
- * major finding on the old line 768-769 unconditional sole-candidate
- * selection). A sole candidate that clears "one row matched" but not this
- * confidence bar falls back to requiring an explicit `--id`.
+ * The single-candidate auto-select branch additionally requires confidence
+ * and safety gates:
+ *   - For rejection: requires exact company match (`nameScore === 1`) AND strong
+ *     rejection phrase (`phraseStrength === 'strong'`).
+ *   - For invite: requires exact company match (`nameScore === 1`) AND strong
+ *     invite phrase (`phraseStrength === 'strong'`) AND an actionable (non-closed)
+ *     status — closed rows (`Rejected`, `Discarded`, `Skip`) must not be reopened
+ *     automatically, requiring an explicit `--id` override (#5016).
  *
- * @param {{candidates: Array<object>, phraseStrength: 'strong'|'weak'|null}} result - analyzeInvite() output.
+ * A sole candidate that clears "one row matched" but not these confidence bars
+ * falls back to requiring an explicit `--id`.
+ *
+ * @param {{candidates: Array<object>, phraseStrength: 'strong'|'weak'|null, classification?: string}} result - analyzeInvite() output.
  * @param {number|null} idArg - Parsed --id value, or null if not passed.
  * @returns {{target: object}|{error: string, code: number, candidate?: object, candidates?: Array<object>}}
  */
@@ -849,6 +1254,21 @@ export function selectApplyTarget(result, idArg) {
   if (result.candidates.length === 1) {
     const sole = result.candidates[0];
     const isExactCompanyMatch = sole.nameScore === 1;
+    if (result.classification === 'invite') {
+      const isStrongInvite = result.phraseStrength === 'strong';
+      const status = normalizeStatusKey(sole.status);
+      const isActionable = Boolean(status && !CLOSED_STATUSES.has(status));
+      if (isExactCompanyMatch && isStrongInvite && isActionable) {
+        return { target: sole };
+      }
+      return {
+        error: `invite-match: sole candidate #${sole.appNumber} did not meet the confidence bar for auto-apply `
+          + `(exact company match: ${isExactCompanyMatch}, strong invite phrase: ${isStrongInvite}, actionable status: ${isActionable}) — `
+          + `re-run with --id ${sole.appNumber} to confirm explicitly.`,
+        code: 2,
+        candidate: sole,
+      };
+    }
     const isStrongRejection = result.phraseStrength === 'strong';
     if (isExactCompanyMatch && isStrongRejection) {
       return { target: sole };
@@ -871,6 +1291,18 @@ export function selectApplyTarget(result, idArg) {
 }
 
 // --- Summary mode ---
+function printClarificationDraft(draft) {
+  if (!draft) return;
+  if (draft.skipped) {
+    console.log(`  Clarification draft: skipped (${draft.skipReason})\n`);
+    return;
+  }
+  console.log('  Clarification draft (not sent -- review before sending):');
+  console.log(`  Subject: ${draft.subject}`);
+  for (const line of draft.body.split('\n')) console.log(`    ${line}`);
+  console.log('');
+}
+
 function printSummary(result) {
   console.log(`\n${'='.repeat(70)}`);
   console.log('  Interview Invite / Rejection Matcher — career-ops');
@@ -881,7 +1313,14 @@ function printSummary(result) {
   console.log(`  Extracted company:  ${result.signals.company || '(not found)'}`);
   console.log(`  Extracted date:     ${result.signals.date || '(not found)'}`);
   console.log(`  Extracted req ID:   ${result.signals.reqId || '(not found)'}`);
-  console.log(`  Extracted platform: ${result.signals.platform || '(not found)'}\n`);
+  console.log(`  Extracted platform: ${result.signals.platform || '(not found)'}`);
+  const constraints = result.constraints || [];
+  console.log(`  Constraints:        ${constraints.length ? constraints.map(c => c.tag + (c.detail ? ` (${c.detail})` : '')).join(' ') : '(none)'}`);
+  if (constraints.some(c => c.key === 'length-not-stated')) {
+    console.log('  Length not stated -- mark the calendar block as a guess.');
+  }
+  console.log('');
+  printClarificationDraft(result.clarificationDraft);
 
   if (!result.signals.company) {
     console.log('  Could not find a company name in the invite text — paste more context or check manually.\n');
@@ -957,14 +1396,12 @@ if (isMainModule(import.meta.url)) {
       text = readFileSync(0, 'utf-8'); // stdin
     }
 
-    const result = analyzeInvite(text);
+    const trackerRows = loadTracker();
+    const result = analyzeInvite(text, trackerRows, { clarificationDraft: !noClarificationDraft });
 
     if (applyMode) {
-      // Scoped strictly to the Rejected transition (#2098) — never applies
-      // for an invite/unknown classification, and never for an ambiguous
-      // match unless the caller disambiguates with --id.
-      if (result.classification !== 'rejection') {
-        console.error(`invite-match: --apply only applies the Rejected transition, but this text classified as "${result.classification}" — not applying.`);
+      if (result.classification !== 'rejection' && result.classification !== 'invite') {
+        console.error(`invite-match: --apply requires an interview invite or rejection, but this text classified as "${result.classification}" — not applying.`);
         if (summaryMode) printSummary(result); else console.log(JSON.stringify(result, null, 2));
         process.exit(1);
       }
@@ -989,7 +1426,12 @@ if (isMainModule(import.meta.url)) {
       }
       const target = selection.target;
 
-      const applyResult = applyRejectionStatus(target.appNumber);
+      const applyResult = result.classification === 'invite'
+        ? applyInviteStatus(target.appNumber, { ...result.signals, date: extractInterviewDate(text) }, {
+          expectStatus: target.status,
+          expectRow: trackerRowIdentity(trackerRows.find(row => row.num === target.appNumber)),
+        })
+        : applyRejectionStatus(target.appNumber);
       const output = { ...result, applied: applyResult };
       if (summaryMode) {
         printSummary(result);

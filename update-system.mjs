@@ -27,6 +27,11 @@
  *                                     # …track main instead: every merge,
  *                                     # including whatever's mid-flight
  *                                     # between a bad one and its fix.
+ *   node update-system.mjs apply --commit-on-branch --confirm
+ *                                     # …and commit even when HEAD is not on
+ *                                     # the default branch (#3846). Without it
+ *                                     # the update is applied and staged there,
+ *                                     # and the commit is left to you.
  *   node update-system.mjs rollback   # Rollback last update
  *   node update-system.mjs dismiss [--version X.Y.Z]
  *                                     # Don't ask again about this release;
@@ -41,7 +46,7 @@
  */
 
 import { execFile, execFileSync, execSync, spawnSync } from 'child_process';
-import { copyFileSync, readFileSync, writeFileSync, existsSync, unlinkSync, rmSync, lstatSync, statSync, mkdtempSync, realpathSync } from 'fs';
+import { copyFileSync, readFileSync, writeFileSync, existsSync, unlinkSync, rmSync, lstatSync, statSync, mkdtempSync, realpathSync, writeSync, readlinkSync, symlinkSync, chmodSync, renameSync, openSync, closeSync, fstatSync, fchmodSync } from 'fs';
 import { join, dirname, basename, resolve, posix as pathPosix } from 'path';
 import { tmpdir } from 'os';
 import { randomBytes, timingSafeEqual } from 'crypto';
@@ -99,14 +104,85 @@ export function consumeReexecMarker() {
 
 const BACKUP_BRANCH_RE = /^backup-pre-update-\d+\.\d+\.\d+-\d{8}T\d{6}Z$/;
 
+/**
+ * Claim `.update-lock` atomically. `flag: 'wx'` is O_EXCL, so the kernel picks
+ * one winner when two `apply` runs start together; a check-then-write let both
+ * observe no lock and both proceed to mutate the same checkout.
+ * @param {string} root
+ * @returns {boolean} true when this run now holds the lock
+ */
+export function claimUpdateLock(root) {
+  try {
+    writeFileSync(join(root, '.update-lock'), new Date().toISOString(), { flag: 'wx' });
+    return true;
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code === 'EEXIST') return false;
+    throw err;
+  }
+}
+
+/**
+ * Release `.update-lock`, tolerating one that is already gone.
+ * @param {string} root
+ */
+export function releaseUpdateLock(root) {
+  try {
+    unlinkSync(join(root, '.update-lock'));
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code !== 'ENOENT') throw err;
+  }
+}
+
+/**
+ * How recent `.update-lock` has to be to count as a live parent.
+ *
+ * Generous on purpose: an apply that installs a dependency set can run for
+ * minutes, and the point is to exclude a lock left behind by a crashed update
+ * hours or days ago, not to time a healthy one.
+ */
+const LEGACY_REEXEC_MAX_LOCK_AGE_MS = 30 * 60_000;
+/** Clock skew tolerated on a lock stamped slightly in the future. */
+const LEGACY_REEXEC_FUTURE_SKEW_MS = 60_000;
+
+/**
+ * Does this `.update-lock` content belong to an update that could still be
+ * running? The file holds the ISO timestamp the claimer wrote.
+ *
+ * Unreadable content answers no: a lock this function cannot date is not
+ * evidence of a live parent, and the caller falls back to asking for
+ * confirmation.
+ *
+ * @param {string} lockText
+ * @param {number} [now]
+ * @returns {boolean}
+ */
+export function legacyLockLooksLive(lockText, now = Date.now()) {
+  const started = Date.parse(String(lockText ?? '').trim());
+  if (!Number.isFinite(started)) return false;
+  const age = now - started;
+  return age >= -LEGACY_REEXEC_FUTURE_SKEW_MS && age <= LEGACY_REEXEC_MAX_LOCK_AGE_MS;
+}
+
 function isLegacyReexec() {
   if (process.env.CAREER_OPS_UPDATE_REEXEC !== '1') {
     return false;
   }
   // A matching backup branch is durable state, not proof that a parent updater
-  // is currently running. Legacy children have no authenticated marker, so
-  // the parent's active update lock is the remaining proof of a real reexec.
-  if (!existsSync(join(ROOT, '.update-lock'))) {
+  // is currently running. Legacy children have no authenticated marker, so the
+  // parent's update lock is the remaining proof — and the lock has to look live.
+  //
+  // Merely existing is not enough: the lock survives a crash (one exit path even
+  // leaks it, see the note in apply()), so a stale file plus any old backup
+  // branch armed this path, after which CAREER_OPS_UPDATE_REEXEC=1 alone skipped
+  // --confirm, created no backup branch, and trusted the _TARGET_REF/_SHA in the
+  // environment without the identity check.
+  let lockText;
+  try {
+    lockText = readFileSync(join(ROOT, '.update-lock'), 'utf8');
+  } catch {
+    return false;
+  }
+  if (!legacyLockLooksLive(lockText)) {
     return false;
   }
   const backupBranch = process.env.CAREER_OPS_UPDATE_BACKUP_BRANCH || '';
@@ -124,6 +200,10 @@ function isLegacyReexec() {
 }
 
 const CANONICAL_REPO = 'https://github.com/career-ops-hq/career-ops.git';
+// Local snapshot of a withheld update's index, including preserved files.
+// A ref stays out of git status and contributor branches; trust it only while
+// its content matches the queried paths (see stagedUpdateBaseline).
+export const STAGED_UPDATE_REF = 'refs/career-ops/staged-update';
 const RAW_VERSION_URL = 'https://raw.githubusercontent.com/career-ops-hq/career-ops/main/VERSION';
 const RELEASES_API = 'https://api.github.com/repos/career-ops-hq/career-ops/releases/latest';
 // The authoritative answer to "what commit does this upstream ref name?".
@@ -149,13 +229,21 @@ export const PLAYWRIGHT_INSTALL_TIMEOUT_MS = parsePositiveInt(process.env.CAREER
 export const DASHBOARD_REBUILD_TIMEOUT_MS = parsePositiveInt(process.env.CAREER_OPS_DASHBOARD_REBUILD_TIMEOUT_MS, 60000);
 export const UPDATE_PATH_CHECKOUT_BUDGET_MS = parsePositiveInt(process.env.CAREER_OPS_UPDATE_PATH_CHECKOUT_BUDGET_MS, 5000);
 export const REEXEC_BUFFER_TIMEOUT_MS = parsePositiveInt(process.env.CAREER_OPS_REEXEC_BUFFER_TIMEOUT_MS, 60000);
+// apply()'s exit code when the update was applied but `npm install` failed.
+// The re-exec'd child exits with it after its commit, so the parent can tell
+// "finished, with a follow-up step for the user" from a child that failed
+// partway, which still needs the parent to put its updater files back.
+export const UPDATE_APPLIED_INSTALL_FAILED_EXIT = 3;
 
 // The only byte-exact files the system deliberately owns inside user-layer
 // directories. Keep this escape hatch small and reviewable: aliases, parents,
 // children, and case/Unicode variants are not overlaps.
 //
-// Rollback reads this list; apply() does not. apply() leaves the user-layer
-// decision to rejectUserLayerPaths, entry by entry.
+// Rollback reads this list, and apply() does too when refusing user-layer
+// entries: the exact overlaps stay allowed while any other user-layer entry
+// in a target manifest is refused on its own, out loud, and the rest of the
+// update completes (#3782). The re-exec import closure stays fatal - a
+// refused import cannot be skipped.
 export const MANIFEST_USER_PATH_OVERLAPS = Object.freeze([
   'writing-samples/README.md',
   'interview-prep/sessions/.gitkeep',
@@ -171,455 +259,115 @@ export const MANIFEST_USER_PATH_OVERLAPS = Object.freeze([
   'reports/.gitkeep',
 ]);
 
-// System layer paths — ONLY these files get updated
-const SYSTEM_PATHS = [
-  // .gitattributes governs how every other path below is written to disk, and
-  // `apply` checks paths out one at a time in this order: if it landed later,
-  // everything before it would be written under the old core.autocrlf setting
-  // on an existing install, silently (once text=auto is live, git status stays
-  // clean and only a second update would repair it).
-  '.gitattributes',
-  'dead-boards.mjs',
-  'modes/README.md',
-  'modes/_shared.md',
-  'modes/_writing.md',
-  'modes/_profile.template.md',
-  'modes/_custom.template.md',
-  'modes/_brief.template.md',
-  'voice-dna.template.md',
-  'modes/oferta.md',
-  'modes/oferta-signals/',
-  'modes/master-profile.md',
-  'modes/pdf.md',
-  'modes/ats.md',
-  'modes/text.md',
-  'modes/pdf/',
-  'modes/cover.md',
-  'modes/email.md',
-  'modes/add.md',
-  'modes/expand.md',
-  'modes/scan.md',
-  'modes/discover.md',
-  'modes/batch.md',
-  'modes/apply.md',
-  'modes/auto-pipeline.md',
-  'modes/contacto.md',
-  'modes/deep.md',
-  'modes/ofertas.md',
-  'modes/pipeline.md',
-  'modes/triage.md',
-  'modes/project.md',
-  'modes/tracker.md',
-  'modes/training.md',
-  'modes/interview.md',
-  'modes/interview-redflag.md',
-  'modes/latex.md',
-  'modes/latex-tex.md',
-  'modes/followup.md',
-  'modes/offer-prep.md',
-  'modes/interview-prep.md',
-  'modes/interview/',
-  'interview-prep/sessions/.gitkeep',
-  'interview-prep/sessions/README.md',
-  'modes/patterns.md',
-  'modes/calibrate.md',
-  'modes/titles.md',
-  'modes/upskill.md',
-  'modes/intake.md',
-  'documents/.gitkeep',
-  // Empty scaffolds are system-owned exceptions inside otherwise user-owned
-  // directories. Ship only these exact files; the data they sit beside stays
-  // in USER_PATHS and is never checked out by the updater.
-  'data/.gitkeep',
-  'data/offers/.gitkeep',
-  'data/parser-output/.gitkeep',
-  'jds/.gitkeep',
-  'output/.gitkeep',
-  'reports/.gitkeep',
-  'documents/README.md',
-  'modes/update.md',
-  'modes/agent-inbox.md',
-  'modes/reply-watch.md',
-  'modes/outcome.md',
-  'modes/ar/',
-  'modes/da/',
-  'modes/de/',
-  'modes/de/interview/',
-  'modes/fr/',
-  'modes/fr/interview/',
-  'modes/hi/',
-  'modes/es/',
-  'modes/es/interview/',
-  'modes/id/',
-  'modes/id/interview/',
-  'modes/it/',
-  'modes/it/interview/',
-  'modes/ja/',
-  'modes/ja/interview/',
-  'modes/ko/',
-  'modes/ko/interview/',
-  'modes/nl/',
-  'modes/pl/',
-  'modes/pl/interview/',
-  'modes/pt/',
-  'modes/pt/interview/',
-  'modes/ru/',
-  'modes/ru/interview/',
-  'modes/sg/',
-  'modes/tr/',
-  'modes/ua/',
-  'modes/ua/interview/',
-  'modes/vi/',
-  'modes/heuristics/',
-  'modes/regional/',
-  'modes/zh/',
-  'modes/zh/interview/',
-  'modes/zh-TW/',
-  'CLAUDE.md',
-  'CODEX.md',
-  'OPENCODE.md',
-  'AGENTS.md',
-  'GEMINI.md',
-  'KIMI.md',
-  'build-dashboard.mjs',
-  'clean-markers.mjs',
-  'cv-experience-order.mjs',
-  'generate-pdf.mjs',
-  'hired-share.mjs',
-  'hired-wall-build.mjs',
-  'HIRED.md',
-  'theme-style.mjs',
-  'generate-latex.mjs',
-  'install-latex-engine.mjs',
-  'extract-latex-content.mjs',
-  'patch-latex-content.mjs',
-  'lib/ascii-fold.mjs',
-  'lib/cli-flags.mjs',
-  'lib/failure-excerpt.mjs',
-  'lib/gemini-node-floor.mjs',
-  'lib/node-floor.mjs',
-  'lib/local-today.mjs',
-  'lib/parse-date.mjs',
-  'lib/personalization.mjs',
-  'lib/reply-proposals.mjs',
-  'lib/placeholder-cell.mjs',
-  'lib/tracker-addition.mjs',
-  'lib/scan-summary-marker.mjs',
-  'lib/scan-history-columns.mjs',
-  'lib/small-board.mjs',
-  'lib/tsv-formula-escape.mjs',
-  'lib/is-main-module.mjs',
-  'lib/mjs-files.mjs',
-  'lib/syntax-check.mjs',
-  'lib/syntax-check-child.mjs',
-  'lib/walk-tree.mjs',
-  'lib/scratch-dirs.mjs',
-  'lib/story-bank.mjs',
-  'lib/outcome-dir.mjs',
-  'lib/outcome-types.mjs',
-  'lib/latex-escape.mjs',
-  'lib/cv-payload-schema.mjs',
-  'lib/cv-markdown.mjs',
-  'lib/page-format.mjs',
-  'lib/template-manifest.mjs',
-  'scan-hn.mjs',
-  'scripts/check-syntax.mjs',
-  'scripts/export-ats-text.mjs',
-  'scripts/followup-sweep.sh',
-  'story-provenance-check.mjs',
-  'lib/latex-content.mjs',
-  'lib/context-budget.mjs',
-  // Ships alongside doctor.mjs, which imports it: an upgraded install whose
-  // updater had no entry for it would check out a doctor that cannot load.
-  'lib/title-filter-conflicts.mjs',
-  // Ships alongside liveness-api.mjs, which imports it.
-  'lib/linkedin-url.mjs',
-  // Retired 2026-09-05: the suite moved to tests/context-budget.test.mjs. The
-  // entry stays so staleSystemFiles() prunes the orphan on an upgraded install;
-  // drop it once a release has shipped past that move.
-  'lib/context-budget.test.mjs',
-  'lib/golden-budget-analysis.mjs',
-  'img-to-pdf.mjs',
-  'archive-posting.mjs',
-  'jd-capture.mjs',
-  'application-answers.mjs',
-  'generate-cover-letter.mjs',
-  'merge-tracker.mjs',
-  'persist-evaluation-report.mjs',
-  'url-key.mjs',
-  'sync-pdf-flags.mjs',
-  'tracker-links.mjs',
-  'tracker.mjs',
-  'find.mjs',
-  'verify-pipeline.mjs',
-  'discard-analytics.mjs',
-  'reconcile-pipeline.mjs',
-  'dedup-tracker.mjs',
-  'add-entry.mjs',
-  'role-matcher.mjs',
-  'tracker-utils.mjs',
-  'tracker-parse.mjs',
-  'tracker-aliases.json',
-  'session-activity.mjs',
-  'set-status.mjs',
-  'mark-pdf-ready.mjs',
-  'normalize-statuses.mjs',
-  'fix-report-links.mjs',
-  'cv-sync-check.mjs',
-  'i18n-drift.mjs',
-  'verify-cv-facts.mjs',
-  'verify-cv-structure.mjs',
-  'verify-ats.mjs',
-  'ats-payload.mjs',
-  'update-system.mjs',
-  'path-resolver.mjs',
-  'ats-vendor.mjs',
-  'history-ats-seeds.mjs',
+// System layer paths — ONLY these files get updated. The list lives in
+// lib/update-manifest.mjs (#5554), so a PR that ships a new file edits that
+// list rather than this file; see its header for the rules an entry follows.
+//
+// It is read from source, not imported: this file must stay self-loading
+// (see the note above). A pre-#1245 parent checks out only this file before
+// re-execing it, and a v1.14–v1.37 parent checks out only its import closure,
+// so on the first upgrade to this layout the child runs with no manifest file
+// on disk. That is the one case where the local list is empty, and apply()
+// does not need the file then: it reads the target release's list from the
+// pinned commit (manifestSystemPathsAt) and adopts it as its own
+// (adoptTargetManifest), which is what the child's list always was. What else
+// reads the local list fails closed without it (see requireLocalSystemPaths).
+export const MANIFEST_MODULE = 'lib/update-manifest.mjs';
+const LOCAL_MANIFEST = readLocalManifest();
+const SYSTEM_PATHS = LOCAL_MANIFEST.paths;
 
-  'reserve-report-num.mjs',
-  'scan.mjs',
-  'migrate-scan-runs.mjs',
-  'pipeline-lock.mjs',
-  'portal-health-lock.mjs',
-  'classify-tier.mjs',
-  'scan-ats-full.mjs',
-  'scan-interamt.mjs',
-  'scan-dayforce.mjs',
-  'company-funded.mjs',
-  'match-star.mjs',
-  'jd-skill-gap.mjs',
-  'career-profile.mjs',
-  'cv-title-check.mjs',
-  'prepare-application.mjs',
-  'application-artifacts.mjs',
-  'evaluation-cache.mjs',
-  'batch-evaluate-gemini.mjs',
-  'providers/',
-  'data-static/',
-  'seeds/',
-  'tests/',
+function readLocalManifest(root = ROOT) {
+  let source;
+  try {
+    source = readFileSync(join(root, ...MANIFEST_MODULE.split('/')), 'utf-8');
+  } catch (err) {
+    return { paths: [], problem: `${MANIFEST_MODULE} is unreadable (${err.code || err.message})` };
+  }
+  const paths = extractArrayFromSource(source, 'SYSTEM_PATHS');
+  if (paths.length === 0) return { paths, problem: `${MANIFEST_MODULE} has no readable SYSTEM_PATHS` };
+  return { paths, problem: '' };
+}
 
-  // ── Retired paths ─────────────────────────────────────────────────────────
-  // These files no longer exist upstream: #3765 moved four root suites into
-  // tests/, and #4758 moved tracker-columns-tests.mjs once it no longer
-  // needed its own timeout. They
-  // stay in the manifest anyway, because SYSTEM_PATHS is what `apply()` prunes
-  // AGAINST — `staleSystemFiles` (see pathMatchesManifest) only deletes a local
-  // file that is gone from the remote tree AND matches an entry here. Drop the
-  // entry and an upgrading install keeps its copy of the old root file forever,
-  // where tests/root-tests-registration.test.mjs then reports it as an
-  // unregistered suite and turns `node test-all.mjs` red on a healthy install.
-  //
-  // Probe on this list vs. the pre-#3765 one, with a local tree holding the
-  // four and a remote tree without them: without these entries the prune
-  // returns nothing at all; with them it returns all four.
-  //
-  // NB: keep square brackets out of every comment in this array. Several
-  // assertions in test-all.mjs extract the manifest with a NON-GREEDY regex
-  // that ends at the first closing bracket, so one inside a comment truncates
-  // the parsed list and every entry below it reads as missing. That is not
-  // hypothetical: the first draft of this block wrote the probe result as an
-  // empty-array literal and turned the check-table-freshness assertion red.
-  //
-  // They are therefore expected to be ABSENT from the working tree, which is
-  // why updater-migration-tests.mjs lists them in ALLOWED_MISSING_ENTRIES.
-  // Safe to delete once no supported install can still be carrying them.
-  'agent-inbox-tests.mjs',
-  'followup-seed-tests.mjs',
-  'paste-reply-tests.mjs',
-  'set-status-tests.mjs',
-  'tracker-columns-tests.mjs',
-  // ── end retired paths ─────────────────────────────────────────────────────
-  'user-agent.mjs',
-  'doctor.mjs',
-  'jsonc-parse.mjs',
-  'check-liveness.mjs',
-  'liveness-core.mjs',
-  'liveness-api.mjs',
-  'liveness-browser.mjs',
-  'browser-extract.mjs',
-  'fetch-jd.mjs',
-  'analyze-patterns.mjs',
-  'keyword-match.mjs',
-  'calibrate.mjs',
-  'upskill.mjs',
-  'skill-extract.mjs',
-  'skip-blockers.mjs',
-  'intake.mjs',
-  'stats.mjs',
-  'funnel-stages.mjs',
-  'detect-reposts.mjs',
-  'rank-pipeline.mjs',
-  'discover-ats.mjs',
-  'discover-new-companies.mjs',
-  'check-table-freshness.mjs',
-  'check-jd-archive.mjs',
-  'fingerprint-core.mjs',
-  'listing-fingerprint.mjs',
-  'process-quality.mjs',
-  'company-history.mjs',
-  'rejection-latency.mjs',
-  'salary-gap.mjs',
-  'negotiation-roi.mjs',
-  'funnel-velocity.mjs',
-  'assessment-log.mjs',
-  'contacts.mjs',
-  'contact-lookup.mjs',
-  'linkedin-join.mjs',
-  'weekly-digest.mjs',
-  'tracker-sync-check.mjs',
-  'followup-cadence.mjs',
-  'invite-match.mjs',
-  'coverage-check.mjs',
-  'agent-inbox.mjs',
-  'followup-seed.mjs',
-  'profile-language.mjs',
-  'title-keywords.mjs',
-  'gemini-eval.mjs',
-  'ollama-eval.mjs',
-  'openai-eval.mjs',
-  'openai-tailor.mjs',
-  'eval-golden.mjs',
-  'evals/',
-  'openrouter-runner.mjs',
-  'jd-similarity.mjs',
-  'test-all.mjs',
-  // Retired 2026-10-04: the suite moved to tests/tracker-writer-lock.test.mjs
-  // (#4759). The entry stays so staleSystemFiles() prunes the orphan on an
-  // upgraded install; drop it once a release has shipped past that move.
-  'tracker-writer-lock-tests.mjs',
-  'validate-portals.mjs',
-  'validate-profile.mjs',
-  'verify-portals.mjs',
-  'audit-portals.mjs',
-  'fix-slugs.mjs',
-  'updater-migration-tests.mjs',
-  'validate-system-paths-coverage.mjs',
-  'validate-untrusted-content-coverage.mjs',
-  'reply-matcher.mjs',
-  'reply-watch.mjs',
-  'paste-reply.mjs',
-  'contact-extract.mjs',
-  // Retired 2026-10-04: the suite moved to tests/contact-extract.test.mjs. The
-  // entry stays so staleSystemFiles() prunes the orphan on an upgraded install;
-  // drop it once a release has shipped past that move.
-  'contact-extract-tests.mjs',
-  'outcome.mjs',
-  'batch/batch-prompt.md',
-  'batch/batch-runner.sh',
-  'batch/aggregate-tokens.mjs',
-  'batch/README.md',
-  'utils/token-tracker.mjs',
-  'batch-tailor.mjs',
-  'dashboard/',
-  'templates/',
-  'config/cv-facts.example.json',
-  'fonts/',
-  'examples/',
-  'config/profile.example.yml',
-  'config/local-paths.example.txt',
-  '.env.example',
-  '.editorconfig',
-  '.agents/',
-  '.claude/skills/',
-  '.opencode/skills/',
-  '.opencode/commands/',
-  '.claude-plugin/',
-  '.codex-plugin/',
-  '.qwen/',
-  '.antigravitycli/skills/',
-  '.grok/skills/',
-  '.kimi/skills/',
-  'docs/',
-  'writing-samples/README.md',
-  'VERSION',
-  'DATA_CONTRACT.md',
-  'MANIFESTO.md',
-  'manifesto.mjs',
-  // SIGNATURES.md cannot join SYSTEM_PATHS: unlike every other system file it
-  // is a pure append-only ledger of who signed the manifesto, and it churns
-  // far faster than the code it would ship beside (49 commits in the 30 days
-  // before this was written). Nothing on an install reads it — manifesto.mjs
-  // parses MANIFESTO.md and never opens it — so shipping it buys an install
-  // nothing, while listing it here puts it in the pathspec check() diffs via
-  // systemTreeDiffers, which turns every new signature into a
-  // system-files-changed report on every install in the world that no apply
-  // can clear for long (#4062). That is one cause of the #3149 class of
-  // permanent update-available, beside the SHA-vs-content bug of #2630, the
-  // ignore-rule route of #2756, and the symlinked skill entrypoints that a
-  // core.symlinks=false checkout materialises into regular files. Do not fix
-  // that last one the way this entry was fixed: the entrypoints must stay in
-  // SYSTEM_PATHS and be excluded from the drift comparison instead, because
-  // ensureSkillEntrypoints only refreshes an entry that still holds the
-  // pointer, so an entrypoint dropped from the manifest silently freezes.
-  // The SIGNATURES.md repo-only coverage is declared in
-  // validate-system-paths-coverage.mjs, and the behaviour is pinned by
-  // tests/updater-signature-ledger-drift.test.mjs.
-  //
-  // Keep this comment free of straight quotes: updater-migration-tests.mjs
-  // parses this array with a comment-blind regex, so an apostrophe here
-  // becomes a phantom manifest entry.
-  'CONTRIBUTING.md',
-  'MAINTAINERS.md',
-  'ARCHITECTURE.md',
-  'README.md',
-  'README.ar.md',
-  'README.cn.md',
-  'README.da.md',
-  'README.de.md',
-  'README.es.md',
-  'README.fr.md',
-  'README.hi.md',
-  'README.ja.md',
-  'README.ko-KR.md',
-  'README.pl.md',
-  'README.pt-BR.md',
-  'README.ru.md',
-  'README.ta.md',
-  'README.ua.md',
-  'README.zh-TW.md',
-  'README.tr.md',
-  'README.vi.md',
-  'README.id.md',
-  'CHANGELOG.md',
-  'CODE_OF_CONDUCT.md',
-  'CONTRIBUTORS.md',
-  '.all-contributorsrc',
-  'GOVERNANCE.md',
-  'LEGAL_DISCLAIMER.md',
-  'SECURITY.md',
-  'SUPPORT.md',
-  'TRADEMARK.md',
-  'LICENSE',
-  'CITATION.cff',
-  'funding.json',
-  '.well-known/',
-  '.editorconfig',
-  '.github/',
-  'package.json',
-  'build-cv-latex.mjs',
-  'build-cv-html.mjs',
-  'cv-sections-core.mjs',
-  'cv-templates.mjs',
-  'playwright.cv.config.mjs',
-  'scaffolder/',
-  'Dockerfile',
-  'docker-compose.yml',
-  '.dockerignore',
-  'cops',
-  'DOCKER.md',
-  'plugins/',
-  'plugins.mjs',
-  'plugins-registry/',
-  'plugin-install.mjs',
-  'plugin-audit.mjs',
-  'validate-plugin-registry.mjs',
-  'config/plugins.example.yml',
-  'opencode.example.json',
-  'seed-fixture.mjs',
-  'test-fixtures/',
-  'upgrade-tests.mjs',
-];
+/**
+ * The local system manifest, for a caller that cannot fall back to the
+ * target's. Throws when lib/update-manifest.mjs is missing or unparseable:
+ * an empty list would read as "nothing is a system file", and a pathspec
+ * diff over no paths is a diff over the whole tree.
+ * @param {string} what - The operation, for the error message.
+ * @returns {string[]}
+ */
+function requireLocalSystemPaths(what) {
+  if (LOCAL_MANIFEST.problem) {
+    // A HEAD from before #5554 has no module to restore: that state is a
+    // failed first upgrade that left this updater on disk. Its own updater
+    // holds the whole list inline, so the fix is to put that file back.
+    let restore = `git checkout HEAD -- ${MANIFEST_MODULE}`;
+    try {
+      gitQuiet('cat-file', '-e', `HEAD:${MANIFEST_MODULE}`);
+    } catch {
+      restore = 'git checkout HEAD -- update-system.mjs';
+    }
+    throw new Error(
+      `${what} needs the local system manifest, but ${LOCAL_MANIFEST.problem}. `
+      + `Restore it with \`${restore}\`, then run this again.`,
+    );
+  }
+  return SYSTEM_PATHS;
+}
+
+/**
+ * Fill the local list from the target's when lib/update-manifest.mjs is not on
+ * disk. Only apply() calls it, with the list it read from the pinned commit.
+ *
+ * Before #5554 the child's local list was the target's by construction: the
+ * child IS the target updater, and the list was in its source. On the first
+ * upgrade to this layout an older parent does not check the module out, so
+ * the child starts with an empty list. This gives it back the list its own
+ * release ships, so the LOCAL_PATHS_FILE collision check in localUserPaths()
+ * and every merge below see what they saw before the split. It never replaces
+ * a list that was read from disk.
+ * @param {string[]} paths - The target's SYSTEM_PATHS, already validated.
+ */
+function adoptTargetManifest(paths) {
+  if (!LOCAL_MANIFEST.problem || SYSTEM_PATHS.length > 0) return;
+  SYSTEM_PATHS.push(...paths);
+}
+
+/**
+ * What an installed v1.37 updater reads as this release's SYSTEM_PATHS.
+ *
+ * Unlike every earlier release, v1.37's apply() parses the TARGET's manifest
+ * in the parent, before the re-exec: it extracts the SYSTEM_PATHS array literal
+ * from the target's update-system.mjs, refuses the update when that comes back
+ * empty, and requires the target updater's import closure to be covered by the
+ * merged manifest. Since #5554 the real list is in lib/update-manifest.mjs,
+ * which that parser never opens, so this function holds the first SYSTEM_PATHS
+ * declaration in this file for it to find. The list only needs to
+ * cover what the parent checks out to start the child: the import closure
+ * below. The child is this file, and it reads the complete manifest itself.
+ *
+ * Nothing in this file calls it. tests/update-manifest.test.mjs holds it to
+ * the closure (resolveReexecCheckout) and to the real manifest. Remove it once
+ * v1.37 installs no longer need to upgrade straight to a current release; a
+ * v1.37 parent that finds no list refuses the update cleanly, with nothing
+ * checked out.
+ * @returns {string[]}
+ */
+export function legacyParentManifest() {
+  const SYSTEM_PATHS = [
+    'update-system.mjs',
+    'lib/update-manifest.mjs',
+    'scaffolder/bin/skill-entrypoints.mjs',
+    'cv-templates.mjs',
+    'path-resolver.mjs',
+    'providers/_html-entities.mjs',
+    'providers/_html-entity-table.mjs',
+    'lib/is-main-module.mjs',
+    'lib/yaml-document.mjs',
+    'lib/template-manifest.mjs',
+  ];
+  return SYSTEM_PATHS;
+}
 
 const BOOTSTRAP_PATHS = [
   '.agents/',
@@ -660,6 +408,7 @@ const BOOTSTRAP_PATHS = [
  */
 export const USER_PATHS = [
   '.career-ops-web/',
+  '.env',
   'cv.md',
   'config/profile.yml',
   'modes/_profile.md',
@@ -818,6 +567,12 @@ export function effectiveUserPaths(root = ROOT) {
   return [...USER_PATHS, ...localUserPaths(root)];
 }
 
+/** A path folded segment by segment the way manifest screening folds it. */
+function foldedPath(path) {
+  return path.split('/').map((segment) =>
+    segment.normalize('NFC').toLowerCase().toUpperCase().toLowerCase()).join('/');
+}
+
 function manifestPathSegments(path) {
   const withoutTrailingSlash = path.endsWith('/') ? path.slice(0, -1) : path;
   return withoutTrailingSlash.split('/').map((segment) =>
@@ -873,6 +628,13 @@ function unsafeManifestPathReason(path, userPaths) {
  * Whether a manifest entry is canonical and cannot address user data.
  * Comparisons against protected paths are segment-based, NFC-normalized, and
  * case-folded so filesystem aliases fail closed on macOS and Windows.
+ *
+ * Trust model:
+ * A self-updater that re-execs the fetched update-system.mjs trusts upstream,
+ * and no guard changes that. The manifest guards defend against a mis-authored
+ * or corrupted manifest and against user-layer paths ever entering the write
+ * set, not against an adversarial release. .env is protected as user-owned in
+ * practice even though only .env.example is shipped in SYSTEM_PATHS.
  */
 export function isSafeManifestPath(path, userPaths = USER_PATHS) {
   return unsafeManifestPathReason(path, userPaths) === null;
@@ -895,7 +657,7 @@ function filterSafeManifestPaths(paths, userPaths, onRejected = () => {}) {
   return safe;
 }
 
-function assertSafeManifestPaths(paths, userPaths, label) {
+export function assertSafeManifestPaths(paths, userPaths, label) {
   if (!Array.isArray(paths) || paths.length === 0) {
     throw new Error(`${label} is missing or empty; refusing to update`);
   }
@@ -1061,9 +823,10 @@ function isCanonicalManifestPath(path) {
  * overwritten". Refusing the entry up front is what keeps that sequence from starting.
  *
  * Apply this to the MERGED manifest, never to the fetched half alone. apply()
- * self-bootstraps — it checks the fetched update-system.mjs out and re-execs it — so
- * by the time the merge runs, the SYSTEM_PATHS constant in this file IS upstream's
- * list. There is no local half left to trust, and filtering only `remoteSystemPaths`
+ * self-bootstraps — it checks the fetched update-system.mjs and lib/update-manifest.mjs
+ * out and re-execs it — so by the time the merge runs, the local SYSTEM_PATHS IS
+ * upstream's list (or empty, under a parent too old to check the manifest out).
+ * There is no local half left to trust, and filtering only `remoteSystemPaths`
  * lets the identical entry back in through the "local" one.
  *
  * Comparison is on path SEGMENTS, and a trailing slash carries no meaning here.
@@ -1119,8 +882,13 @@ export function rejectUserLayerPaths(manifestPaths, userPaths, probes = {}) {
   // Segment-boundary containment: `cv` must not claim `cv.md`, and `cv.md` must
   // not claim `cv.md.bak` (the over-match userLayerViolations documents at :655).
   const isUnder = (child, parent) => child.startsWith(`${parent}/`);
-  const declared = userPaths.map(trimSlash);
-  const declaredDirs = userPaths.filter((path) => path.endsWith('/')).map(trimSlash);
+  // Compare case-folded keys, the same normalization userPathCoversDeclaration
+  // already applies through manifestPathSegments(): on a case-insensitive
+  // filesystem a case variant (.ENV, DATA/cv.md) writes the same inode as the
+  // user path it varies, so it must refuse the same way. The probes below keep
+  // the raw spelling — tracked/exists/claimsSubtree describe the real tree.
+  const foldKey = (path) => manifestPathSegments(path).join('/');
+  const declared = userPaths.map(foldKey);
 
   const kept = [];
   const refused = [];
@@ -1133,12 +901,33 @@ export function rejectUserLayerPaths(manifestPaths, userPaths, probes = {}) {
       continue;
     }
     const entry = trimSlash(path);
+    const key = foldKey(path);
     // Names a user path, or stands above one and would sweep it up.
-    if (declared.some((userPath) => entry === userPath || isUnder(userPath, entry))) {
+    if (declared.some((userPath) => key === userPath || isUnder(userPath, key))) {
       refused.push(path);
       continue;
     }
-    if (declaredDirs.some((dir) => isUnder(entry, dir))) {
+    // A child of a declaration, matched against EVERY ancestor declaration,
+    // slashed or not — never just the first match. A fixed user file (.env,
+    // cv.md) has no children — a target spelling one would make git replace
+    // the file with a directory at checkout — so the child is refused
+    // outright. An overlapping subtree claim listed EARLIER (data/ before
+    // data/secrets) must not soften that refusal; only an unbroken chain of
+    // subtree claims adjudicates the child below. The segment boundary in
+    // isUnder() keeps a sibling like .env.example eligible. A declaration
+    // claims a subtree by the trailing-slash spelling, or a directory on disk
+    // or upstream.
+    const ancestors = declared
+      .map((userPath, i) => (isUnder(key, userPath) ? userPaths[i] : null))
+      .filter(Boolean);
+    if (ancestors.length > 0) {
+      const allSubtree = ancestors.every(
+        (declaration) => declaration.endsWith('/') || claimsSubtree(declaration),
+      );
+      if (!allSubtree) {
+        refused.push(path);
+        continue;
+      }
       // A subtree claim inside user territory is open-ended — upstream decides its
       // contents in this release and every later one — so it cannot be adjudicated
       // once and is refused outright.
@@ -1384,6 +1173,28 @@ export function targetIdentityRefusal(targetSha, authoritativeSha, refspec, ctx 
  * @param {boolean} isReexec - Whether this is the re-exec'd child.
  * @returns {string} A message describing the actual state of the install.
  */
+/**
+ * `apply --expect-sha <sha>`: refuse when the commit this run pinned is not the
+ * one the caller previewed. apply() fetches the target again, so without this
+ * a push between the preview and the apply installs something the user never
+ * saw. Pinned once per run, the SHA is exact: no window is left between the
+ * comparison and the install.
+ *
+ * @param {string} targetSha - Commit apply() pinned from its own fetch.
+ * @param {string|null|undefined} expected - Flag value; undefined means unset.
+ * @returns {string|null} Reason to refuse, or null to continue.
+ */
+export function expectedShaRefusal(targetSha, expected) {
+  if (expected === undefined) return null;
+  if (typeof expected !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(expected)) {
+    return '--expect-sha needs a full commit SHA';
+  }
+  if (expected.toLowerCase() !== targetSha.toLowerCase()) {
+    return `the target moved since the preview (previewed ${expected.slice(0, 12)}, upstream is now ${targetSha.slice(0, 12)}); review the new version and run the update again`;
+  }
+  return null;
+}
+
 export function refusalMessage(targetSha, reason, isReexec) {
   const state = isReexec
     ? 'The self-bootstrap files (update-system.mjs and its import closure) were already\n' +
@@ -1620,14 +1431,43 @@ export function gitToplevelMismatch(root = ROOT) {
 }
 
 /**
- * Throw when git operations from ROOT would land in an enclosing repository.
+ * True when ROOT is not a git checkout at all: it has no `.git` of its own and
+ * git finds no repository from it either — a ZIP download unpacked on its own,
+ * or a copy made without its `.git` directory. The nested variant, where git
+ * DOES find a repository by walking up, is gitToplevelMismatch()'s case.
+ *
+ * Requiring both keeps a checkout git cannot read right now (`.git` present,
+ * but git missing or refusing the directory) on its existing error paths.
+ *
+ * @param {string} [root=ROOT] - Directory to test.
+ * @returns {boolean}
+ */
+export function outsideGitCheckout(root = ROOT) {
+  if (existsSync(join(root, '.git'))) return false;
+  try {
+    gitQuietIn(root, 'rev-parse', '--show-toplevel');
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Throw when ROOT is not a git checkout of its own: git operations would land
+ * in an enclosing repository, or there is no repository for them at all.
  * First statement of apply() and rollback(); check() reports a status instead.
  */
 function assertOwnGitToplevel() {
+  const reclone = `Nothing was changed. To make updates work, clone career-ops fresh (git clone ${CANONICAL_REPO}) and move your user-layer files (cv.md, config/, data/, reports/ — see DATA_CONTRACT.md) into the new clone.`;
   const foreignToplevel = gitToplevelMismatch();
   if (foreignToplevel) {
     throw new Error(
-      `career-ops at ${ROOT} is not a git checkout of its own, so git operations would land in the enclosing repository at ${foreignToplevel} — this happens when the install was unpacked from a ZIP or copied without its .git directory. Nothing was changed. To make updates work, clone career-ops fresh (git clone ${CANONICAL_REPO}) and move your user-layer files (cv.md, config/, data/, reports/ — see DATA_CONTRACT.md) into the new clone.`,
+      `career-ops at ${ROOT} is not a git checkout of its own, so git operations would land in the enclosing repository at ${foreignToplevel} — this happens when the install was unpacked from a ZIP or copied without its .git directory. ${reclone}`,
+    );
+  }
+  if (outsideGitCheckout()) {
+    throw new Error(
+      `career-ops at ${ROOT} is not a git checkout, and updates are installed with git — this happens when the install was downloaded as a ZIP or copied without its .git directory. ${reclone}`,
     );
   }
 }
@@ -1767,6 +1607,8 @@ function redirectToMainCheckout(cmd, argv = process.argv, env = process.env) {
   // A nested .git-less install has its own guards and messages (#3334);
   // its enclosing repo's worktrees are not ours to pick from.
   if (gitToplevelMismatch()) return null;
+  // No repository at all: no worktrees to redirect to.
+  if (outsideGitCheckout()) return null;
 
   const target = worktreeUpdateTarget();
   if (!target) return null;
@@ -1774,7 +1616,7 @@ function redirectToMainCheckout(cmd, argv = process.argv, env = process.env) {
     if (cmd === 'check') {
       // Agents stay quiet on unknown statuses (AGENTS.md); `apply` carries the
       // actionable message.
-      console.log(JSON.stringify({ status: 'worktree-without-main', local: localVersion(), worktree_branch: target.branch }));
+      console.log(JSON.stringify({ status: 'worktree-without-main', local: localVersion(), worktree_branch: target.branch, detail: target.error }));
       return 0;
     }
     throw new Error(target.error);
@@ -1886,10 +1728,12 @@ export function parsePorcelainStatus(status) {
     const code = field.slice(0, 2);
     entries.push({ code, path: field.slice(3) });
     // R (rename) and C (copy) always sit in the first status column and are
-    // followed by one extra field — the origin path. Emit it too.
+    // followed by one extra field — the origin path. Emit it too. A rename's
+    // origin is marked: it is gone from the index and the disk, which a
+    // restore has to put back, where a copy's origin still exists.
     if (code[0] === 'R' || code[0] === 'C') {
       const origin = fields[++i];
-      if (origin) entries.push({ code, path: origin });
+      if (origin) entries.push(code[0] === 'R' ? { code, path: origin, renameOrigin: true } : { code, path: origin });
     }
   }
   return entries;
@@ -1910,6 +1754,45 @@ export function extractArrayFromSource(source, name) {
   const match = source.match(new RegExp(`const\\s+${name}\\s*=\\s*\\[([\\s\\S]*?)\\];`));
   if (!match) return [];
   return Array.from(match[1].matchAll(/['"]([^'"]+)['"]/g), (entry) => entry[1]);
+}
+
+/**
+ * The SYSTEM_PATHS a commit ships, read from that commit's tree.
+ *
+ * Since #5554 the list lives in lib/update-manifest.mjs. A commit that has the
+ * file is read from it and from nothing else: its update-system.mjs still
+ * carries legacyParentManifest()'s short list, which is not the manifest.
+ * A commit without the file predates the split, and its update-system.mjs
+ * holds the whole list. An empty result is returned as-is so the caller's
+ * missing-or-empty check refuses it; it never falls back to the other file,
+ * and it throws when update-system.mjs turns out to hold the short list.
+ *
+ * @param {string} ref - A commit, branch or ref whose tree to read.
+ * @param {{has?: (path: string) => boolean, show?: (path: string) => string}} [ctx]
+ *   Test seams. `has` answers whether the tree has the file; `show` returns
+ *   its contents and throws when it cannot.
+ * @returns {{file: string, paths: string[]}} The file read, and its list.
+ */
+export function manifestSystemPathsAt(ref, ctx = {}) {
+  const has = ctx.has ?? ((path) => {
+    try {
+      gitQuiet('cat-file', '-e', `${ref}:${path}`);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const show = ctx.show ?? ((path) => git('show', `${ref}:${path}`));
+  const file = has(MANIFEST_MODULE) ? MANIFEST_MODULE : 'update-system.mjs';
+  const paths = extractArrayFromSource(show(file), 'SYSTEM_PATHS');
+  // `has` answers false on any git error, not only on a missing file. A
+  // pre-split update-system.mjs never lists the module, so one that does is
+  // legacyParentManifest()'s short list on a commit whose module could not be
+  // read. Throw: apply() and rollback() turn that into their fail-closed path.
+  if (file !== MANIFEST_MODULE && paths.includes(MANIFEST_MODULE)) {
+    throw new Error(`${ref} ships ${MANIFEST_MODULE} but it could not be read; refusing the short list in update-system.mjs`);
+  }
+  return { file, paths };
 }
 
 function mergePathLists(...lists) {
@@ -1987,11 +1870,12 @@ export function isUserConfiguredTemplateVariant(file, configuredVariants = {}) {
   if (!match) return false;
   const kind = TEMPLATE_VARIANT_KIND[match[1]];
   const name = match[2];
-  const configured = configuredVariants?.[kind];
+  // One name per kind, or a list of them when several profiles are in play.
+  const configured = [configuredVariants?.[kind]].flat();
   // "standard" resolves to the base template (without a named suffix), so
   // a leftover cv-template.standard.* / cover-letter-template.standard.* is
   // inactive and must remain eligible for stale-file pruning.
-  return Boolean(configured) && configured !== 'standard' && configured === name;
+  return configured.some((candidate) => Boolean(candidate) && candidate !== 'standard' && candidate === name);
 }
 
 /**
@@ -2176,20 +2060,48 @@ export function configuredTemplateVariantPathsToPreserve(
  * The callback keeps Git access in apply() while making the data-root read
  * directly testable without mutating the real repository.
  *
- * @param {{dataRoot?: string, remoteFiles?: string[], readRemoteContent?: (path: string) => string,
+ * `profilePath` names the profile outright (apply() passes the one
+ * CAREER_OPS_PROFILE selects); without it the profile is the one under `dataRoot`.
+ * An unparsable profile stops the update, unless `tolerateUnreadableProfile` says
+ * this one is not the profile in force: then it is skipped and reported in `warnings`.
+ *
+ * @param {{dataRoot?: string, profilePath?: string, tolerateUnreadableProfile?: boolean, remoteFiles?: string[], readRemoteContent?: (path: string) => string,
  *   readLocalContent?: (path: string) => string, localPathExists?: (path: string) => boolean}} options
- * @returns {Promise<{configuredVariants: object, localFiles: string[], localContents: object, remoteContents: object, preservedPaths: string[]}>}
+ * @returns {Promise<{configuredVariants: object, warnings: string[], localFiles: string[], localContents: object, remoteContents: object, preservedPaths: string[]}>}
  */
 export async function snapshotConfiguredTemplateVariants({
   dataRoot = ROOT,
+  profilePath,
+  tolerateUnreadableProfile = false,
   remoteFiles = [],
   readRemoteContent = () => null,
   readLocalContent = (path) => readFileSync(path, 'utf8'),
   localPathExists = existsSync,
 } = {}) {
-  const configuredVariants = await loadConfiguredTemplateVariants({
-    profilePath: join(dataRoot, 'config', 'profile.yml'),
-  });
+  let resolvedProfilePath = profilePath;
+  if (!resolvedProfilePath) {
+    try {
+      resolvedProfilePath = (await import('./path-resolver.mjs')).getProfilePath(dataRoot);
+    } catch {
+      // Same compatibility case as apply(): without path-resolver.mjs the
+      // profile falls through to cv-templates.mjs's own default.
+    }
+  }
+  let configuredVariants;
+  const warnings = [];
+  try {
+    configuredVariants = await loadConfiguredTemplateVariants({
+      profilePath: resolvedProfilePath,
+    });
+  } catch (err) {
+    if (!tolerateUnreadableProfile) throw err;
+    configuredVariants = {};
+    // The real reason, not "could not be parsed": a file-system error has a code
+    // (EACCES) and a YAML error has its line and column in the first message line.
+    const cause = err?.cause ?? err;
+    const reason = cause?.code || String(cause?.message ?? cause).split('\n')[0];
+    warnings.push(`The profile at ${resolvedProfilePath} could not be loaded (${reason}), so the template variants it names are not protected by this update.`);
+  }
   const configuredVariantPaths = [];
   for (const [kind, name] of Object.entries(configuredVariants)) {
     const prefix = kind === 'cv' ? 'cv-template' : 'cover-letter-template';
@@ -2236,6 +2148,7 @@ export async function snapshotConfiguredTemplateVariants({
   }
   return {
     configuredVariants,
+    warnings,
     localFiles,
     localContents,
     remoteContents,
@@ -2243,6 +2156,51 @@ export async function snapshotConfiguredTemplateVariants({
       localFiles, remoteFiles, configuredVariants, localContents, remoteContents,
     ),
   };
+}
+
+/**
+ * Environment for the self-reexec child. It runs with the checkout as its cwd, so
+ * a relative CAREER_OPS_PROFILE would name another file there than in the user's
+ * shell; the parent resolves it here and passes the absolute path.
+ *
+ * @returns {Promise<{CAREER_OPS_PROFILE?: string}>}
+ */
+export async function reexecProfileEnv() {
+  try {
+    const { hasProfileOverride, getProfilePath } = await import('./path-resolver.mjs');
+    return hasProfileOverride() ? { CAREER_OPS_PROFILE: getProfilePath() } : {};
+  } catch {
+    return {}; // a target without path-resolver.mjs has no override to resolve
+  }
+}
+
+/**
+ * snapshotConfiguredTemplateVariants() for every profile that can choose a
+ * variant. The templates directory belongs to the data root, but the profile in
+ * force may be one CAREER_OPS_PROFILE names elsewhere while the data root keeps
+ * its own, so a variant either of them selects has to survive the checkout.
+ *
+ * @param {{profilePaths: string[]}} options profile files to read, in order;
+ *   the first is the profile in force and must parse, a later one that does not
+ *   is skipped with a warning; the rest is snapshotConfiguredTemplateVariants()'s options
+ * @returns {Promise<{configuredVariants: {cv?: string[], cover?: string[]}, warnings: string[], localFiles: string[], localContents: object, remoteContents: object, preservedPaths: string[]}>}
+ */
+export async function snapshotConfiguredTemplateVariantsAcrossProfiles({ profilePaths = [], ...options } = {}) {
+  const merged = { configuredVariants: {}, warnings: [], localFiles: [], localContents: {}, remoteContents: {}, preservedPaths: [] };
+  // No paths (path-resolver.mjs absent in an old target): one pass, the historical default.
+  const distinct = [...new Set(profilePaths.length ? profilePaths : [undefined])];
+  for (const [index, profilePath] of distinct.entries()) {
+    const snapshot = await snapshotConfiguredTemplateVariants({ ...options, profilePath, tolerateUnreadableProfile: index > 0 });
+    merged.warnings.push(...snapshot.warnings);
+    for (const [kind, name] of Object.entries(snapshot.configuredVariants)) {
+      merged.configuredVariants[kind] = [...new Set([...(merged.configuredVariants[kind] ?? []), name])];
+    }
+    merged.localFiles = [...new Set([...merged.localFiles, ...snapshot.localFiles])];
+    Object.assign(merged.localContents, snapshot.localContents);
+    Object.assign(merged.remoteContents, snapshot.remoteContents);
+    merged.preservedPaths = [...new Set([...merged.preservedPaths, ...snapshot.preservedPaths])].sort();
+  }
+  return merged;
 }
 
 export function staleSystemFiles(localFiles, remoteFiles, systemPaths, userPaths = USER_PATHS, configuredVariants = {}) {
@@ -2331,9 +2289,12 @@ export function wasEverShippedUpstream(candidatePath, ref = 'FETCH_HEAD', revLis
 // Files the self-reexec stage must check out so the TARGET update-system.mjs
 // and its pre-checkout dynamic imports can load. resolveReexecCheckout derives
 // static imports from the fetched source; this list covers literal dynamic
-// imports and their local dependencies because the parser cannot see them.
+// imports and their local dependencies because the parser cannot see them,
+// and the manifest the target reads from disk at load (MANIFEST_MODULE), so
+// the child's local SYSTEM_PATHS is the target's own list.
 export const REEXEC_FALLBACK_FILES = [
   'update-system.mjs',
+  'lib/update-manifest.mjs',
   'scaffolder/bin/skill-entrypoints.mjs',
   'cv-templates.mjs',
   'lib/is-main-module.mjs',
@@ -2501,6 +2462,42 @@ export function driftPathspecExcludingSkillEntrypoints(systemPaths, skillEntrypo
 }
 
 /**
+ * Use the pending snapshot only while it matches the queried index or worktree
+ * paths. Manual discard must fall back to normal local-edit attribution.
+ * Keep a mismatched ref: a stash/pop round trip can restore the snapshot after
+ * an intervening updater run. Commit and rollback clear it instead.
+ *
+ * @param {Function} runGit - Git runner (injectable for tests).
+ * @param {string[]} paths - Pathspecs the caller is asking about.
+ * @returns {string|null} Commit to use as the baseline, or null.
+ */
+export function stagedUpdateBaseline(runGit, paths) {
+  let ref;
+  try {
+    ref = runGit('rev-parse', '--verify', '--quiet', `${STAGED_UPDATE_REF}^{commit}`).trim();
+  } catch {
+    return null; // No withheld update recorded — the normal case.
+  }
+  if (!ref) return null;
+  // Scope checks to the queried paths so unrelated staged work is ignored.
+  // Index match permits later worktree edits; worktree match permits stash pop
+  // to restore the snapshot unstaged. Either suffices for attribution below.
+  for (const check of [
+    () => runGit('diff-index', '--cached', '--quiet', ref, '--', ...paths),
+    () => runGit('diff', '--quiet', ref, '--', ...paths),
+  ]) {
+    try {
+      check();
+      return ref;
+    } catch {
+      // Try the next one.
+    }
+  }
+  // Neither matches; retain the ref for a possible stash pop.
+  return null;
+}
+
+/**
  * System-layer files this install changed locally that the update is about to
  * overwrite (#2337).
  *
@@ -2584,6 +2581,10 @@ export function locallyModifiedSystemFiles(paths, upstreamRef = 'FETCH_HEAD', ct
   } catch {
     mergeBase = null;
   }
+  // A pending snapshot identifies files delivered by the withheld update,
+  // not a replacement for the install's history baseline. Preserved local
+  // customizations must remain candidates even when the snapshot carries them.
+  const stagedBaseline = stagedUpdateBaseline(runGit, paths);
   let baseline = mergeBase;
   if (!baseline) {
     try {
@@ -2631,6 +2632,22 @@ export function locallyModifiedSystemFiles(paths, upstreamRef = 'FETCH_HEAD', ct
       // guess, same degradation contract as diffNames.
     }
 
+    if (stagedBaseline) {
+      try {
+        const message = runGit('log', '-1', '--format=%B', stagedBaseline);
+        const marker = message.split('\n').find(line => line.startsWith('Career-Ops-Preserved: '));
+        const preserved = new Set(marker ? JSON.parse(marker.slice('Career-Ops-Preserved: '.length)) : []);
+        const delivered = runGit(
+          'diff-tree', '--no-commit-id', '--name-only', '-r', stagedBaseline, '--', ...paths,
+        ).split('\n').map(line => line.trim()).filter(Boolean);
+        for (const file of delivered) {
+          if (changedLocally.has(file) && !preserved.has(file)) deliveredBy.set(file, stagedBaseline);
+        }
+      } catch {
+        // Unreadable snapshot metadata keeps the ordinary attribution.
+      }
+    }
+
     // Compare each candidate against the update commit that installed it,
     // grouped so the number of diffs is the number of DISTINCT update commits,
     // not the number of files. Identical content means the merge-base
@@ -2656,6 +2673,98 @@ export function locallyModifiedSystemFiles(paths, upstreamRef = 'FETCH_HEAD', ct
         }
       } catch {
         // An unreadable comparison keeps the candidates: over-report.
+      }
+    }
+
+    // Files an update delivered that still differ from what it delivered. The
+    // content is upstream's when upstream published it AFTER the delivered
+    // version: the install took a newer upstream file ahead of a release, in a
+    // commit of its own. Reporting it preserves it, the next update commit then
+    // does not change it, and the delivered version stays the reference on
+    // every later update, so the file never updates again. The direction
+    // matters: content upstream published BEFORE the delivered version is a
+    // revert the user chose, and stays reported (#3129).
+    const deliveredDiffers = [...changedLocally].filter((file) => deliveredBy.has(file));
+    if (deliveredDiffers.length > 0) {
+      try {
+        // Mode and blob each update commit installed, per file. A version is
+        // matched on both, so upstream's content with a mode upstream never
+        // shipped (a local chmod) stays the user's (#6891 review).
+        const deliveredVersion = new Map();
+        for (const [commit, files] of byCommit) {
+          const pending = files.filter((file) => changedLocally.has(file));
+          for (const batch of argvBatches(pending)) {
+            for (const line of runGit('ls-tree', '-r', '--full-tree', commit, '--', ...batch).split('\n')) {
+              const tab = line.indexOf('\t');
+              if (tab < 0) continue;
+              const [mode, , sha] = line.slice(0, tab).split(' ');
+              deliveredVersion.set(line.slice(tab + 1), `${mode} ${sha}`);
+            }
+          }
+        }
+        // `mode sha` of the new side of a `--raw` line, or null for a zero sha:
+        // a deletion, or a worktree file git did not hash, which stays reported.
+        const rawVersion = (line) => {
+          const parts = line.slice(0, line.indexOf('\t')).split(' ');
+          return parts[3] && !/^0+$/.test(parts[3]) ? `${parts[1]} ${parts[3]}` : null;
+        };
+        const worktreeVersion = new Map();
+        for (const batch of argvBatches(deliveredDiffers)) {
+          for (const line of runGit('diff', '--raw', '--no-abbrev', '--no-renames', upstreamRef, '--', ...batch).split('\n')) {
+            if (!line.startsWith(':')) continue;
+            const version = rawVersion(line);
+            if (version) worktreeVersion.set(line.slice(line.indexOf('\t') + 1), version);
+          }
+        }
+        // The commits that published each version of each path upstream. A
+        // merge is diffed against its first parent, so a version that exists
+        // only as a merge's resolution is attributed to that merge. Git older
+        // than 2.31 has no --diff-merges, and the throw keeps the candidates.
+        const publishedRange = mergeBase ? `${mergeBase}..${upstreamRef}` : upstreamRef;
+        const publishedBy = new Map();
+        for (const batch of argvBatches(deliveredDiffers)) {
+          const log = runGit('log', '--diff-merges=first-parent', '--raw', '--no-abbrev', '--no-renames', '--format=%x1e%H', publishedRange, '--', ...batch);
+          let commit = null;
+          for (const line of log.split('\n')) {
+            if (line.startsWith('\x1e')) {
+              commit = line.slice(1).trim();
+              continue;
+            }
+            if (!commit || !line.startsWith(':')) continue;
+            const version = rawVersion(line);
+            if (!version) continue;
+            const path = line.slice(line.indexOf('\t') + 1);
+            if (!publishedBy.has(path)) publishedBy.set(path, new Map());
+            const byVersion = publishedBy.get(path);
+            if (!byVersion.has(version)) byVersion.set(version, new Set());
+            byVersion.get(version).add(commit);
+          }
+        }
+        const isAncestor = (older, newer) => {
+          try {
+            runGit('merge-base', '--is-ancestor', older, newer);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        for (const file of deliveredDiffers) {
+          // Both versions must be found upstream: without the delivered one,
+          // newer and older cannot be told apart, and over-reporting is the
+          // safe side.
+          const versions = publishedBy.get(file);
+          const delivered = versions?.get(deliveredVersion.get(file));
+          const taken = versions?.get(worktreeVersion.get(file));
+          if (!delivered || !taken) continue;
+          // Newer means published on history that already held the delivered
+          // version: a commit that published it is an ancestor of one that
+          // published the worktree's. Position in a log listing cannot say
+          // this once a merge joins two lines of history (#6891 review).
+          const newer = [...taken].some((t) => [...delivered].some((d) => d !== t && isAncestor(d, t)));
+          if (newer) changedLocally.delete(file);
+        }
+      } catch {
+        // Unreadable history keeps the candidates: over-report.
       }
     }
 
@@ -2722,26 +2831,20 @@ export function locallyModifiedSystemFiles(paths, upstreamRef = 'FETCH_HEAD', ct
 
   const atRisk = [...changedLocally].filter((file) => differsFromUpstream.has(file));
 
-  // `git diff` never lists untracked files, so a file created locally at a path
-  // the upstream ref DOES ship escapes both sets above — and the checkout
-  // overwrites it with no warning and no .bak, which is the very loss mode this
-  // exists to prevent. Only untracked files upstream actually ships can be
-  // clobbered, so the upstream existence check is the whole filter.
-  let untracked = [];
+  // `git diff` never lists untracked files, and --exclude-standard also hides
+  // ignored ones even though checkout overwrites them too. Enumerate only
+  // upstream filenames, then subtract the index: this finds both kinds of
+  // collision without walking large ignored directories such as node_modules.
   try {
-    untracked = runGit('ls-files', '--others', '--exclude-standard', '--', ...paths)
-      .split('\n').map((f) => f.trim()).filter(Boolean);
+    const tracked = new Set(runGit('ls-files', '-z', '--', ...paths).split('\0').filter(Boolean));
+    const upstreamFiles = runGit('ls-tree', '-r', '--name-only', '-z', upstreamRef, '--', ...paths)
+      .split('\0').filter(Boolean);
+    for (const file of upstreamFiles) {
+      if (!tracked.has(file)) atRisk.push(file);
+    }
   } catch {
     // Same degradation contract as diffNames: a warning we cannot compute must
     // never abort the update.
-  }
-  for (const file of untracked) {
-    try {
-      runGit('cat-file', '-e', `${upstreamRef}:${file}`);
-      atRisk.push(file);
-    } catch {
-      // Purely local file, absent upstream — the checkout cannot touch it.
-    }
   }
 
   // A path that is not on disk cannot be overwritten, so it is not at risk.
@@ -2820,9 +2923,22 @@ export function pathFullyPreserved(path, preservedPaths, preservedSet, ref, ctx 
   if (preservedSet.size === 0) return false;
   const runGitQuiet = ctx.git || gitQuiet;
   const isDirectory = path.endsWith('/');
-  const preservedHere = preservedPaths.filter((f) => (isDirectory ? f.startsWith(path) : f === path));
+  // A slashless entry can still claim a directory: the validators accept that
+  // spelling, so a preserved file under `entry/` marks the directory case,
+  // while an exact match marks the file case. preservedPaths describe the
+  // LOCAL tree; when the TARGET ships the other kind, the caller's
+  // preservedCheckoutCollision() check has already refused the entry before
+  // this skip can hide it.
+  const preservedHere = isDirectory
+    ? preservedPaths.filter((f) => f.startsWith(path))
+    : preservedPaths.filter((f) => f === path || f.startsWith(`${path}/`));
   if (preservedHere.length === 0) return false;
-  if (!isDirectory) return true;
+  // An exactly preserved file skips WITHOUT an upstream lookup: the string
+  // match already proves the local content stays, and the lookup both cost a
+  // round-trip per preserved file and broke the update when it failed (#2337
+  // / test 9b). A target directory in the file's place never reaches here —
+  // the collision check runs first at every call site that holds the listing.
+  if (!isDirectory && preservedHere.includes(path)) return true;
   let upstreamFiles = [];
   try {
     upstreamFiles = runGitQuiet('ls-tree', '-r', '--name-only', ref, '--', path)
@@ -2903,6 +3019,256 @@ export function probeAbsentUpstream(spec, ref, ctx = {}) {
 }
 
 /**
+ * Sort apply()'s system paths into the ones one batched checkout can take and
+ * the ones it must leave out, from a single listing of the target tree.
+ *
+ * apply() used to run one `git checkout <target> -- <path>` per manifest entry,
+ * roughly 360 git processes per update. The per-path loop let git's own error
+ * say which entries were absent upstream or cancelled out by their exclusions.
+ * With the whole target tree in hand both are known up front, by the same rules
+ * the loop applies: a path whose upstream content is all preserved is skipped
+ * silently (pathFullyPreserved), and a path the target tree does not contain is
+ * the "absent upstream" skip (probeAbsentUpstream). Everything else matches at
+ * least one upstream file and can share one checkout.
+ *
+ * @param {string[]} updatePaths - Manifest entries (`dir/` or a file).
+ * @param {string[]} preservedPaths - Files the update keeps out of the checkout.
+ * @param {string[]} upstreamFiles - Every file in the target tree (`ls-tree -r --name-only`).
+ * @returns {{checkout: string[], absent: string[], preserved: string[]}}
+ */
+export function planSystemCheckout(updatePaths, preservedPaths, upstreamFiles) {
+  const preservedSet = new Set(preservedPaths);
+  const plan = { checkout: [], absent: [], preserved: [] };
+  for (const path of updatePaths) {
+    const spec = path.endsWith('/') ? path.slice(0, -1) : path;
+    const upstream = upstreamFiles.filter((f) => f === spec || f.startsWith(`${spec}/`));
+    // A cross-version file/directory collision is classified before the
+    // fully-preserved shortcut, so the exact-preserve skip can never hide a
+    // shipped directory. The entry routes to checkout, where
+    // checkoutSystemPathsBatched() refuses it before any git run.
+    if (preservedCheckoutCollision(path, preservedPaths, upstreamFiles)) {
+      plan.checkout.push(path);
+      continue;
+    }
+    // The loop's rule, fed this listing instead of a per-directory ls-tree.
+    const fullyPreserved = pathFullyPreserved(path, preservedPaths, preservedSet, '', { git: () => upstream.join('\n') });
+    if (fullyPreserved === true) plan.preserved.push(path);
+    else if (upstream.length === 0) plan.absent.push(path);
+    else plan.checkout.push(path);
+  }
+  return plan;
+}
+
+const foldedUpstreamCache = new WeakMap();
+/** Folded copy of an upstream listing, computed once per listing (callers pass the same array for every manifest entry). */
+function foldedListing(files) {
+  let folded = foldedUpstreamCache.get(files);
+  if (!folded) {
+    folded = files.map(foldedPath);
+    foldedUpstreamCache.set(files, folded);
+  }
+  return folded;
+}
+
+/**
+ * Whether a manifest entry cannot be checked out safely because the LOCAL
+ * preserved layout and the TARGET tree disagree about what the entry is: one
+ * side holds a file where the other holds a directory. preservedPaths
+ * describe the local tree, upstreamFiles the target's, and across versions an
+ * entry can change kind. Neither checkout resolution is acceptable — naming
+ * the bare entry would write the target's content over the preserved side,
+ * and expanding would silently skip what the target ships — so the caller
+ * refuses before any git run. Returns a short reason string, or null when the
+ * entry is safe to check out. An empty listing bounds the guarantee: a
+ * genuinely empty target tree and an unavailable listing are indistinguishable
+ * here, so no collision is asserted then and the entry proceeds under the
+ * caller's existing absent-upstream handling.
+ *
+ * @param {string} path - Manifest entry (`dir/` or a file, either spelling).
+ * @param {string[]} preservedPaths - Files the update keeps out of the checkout.
+ * @param {string[]} upstreamFiles - Every file in the target tree (`ls-tree -r --name-only`).
+ * @returns {string | null}
+ */
+export function preservedCheckoutCollision(path, preservedPaths, upstreamFiles) {
+  if (upstreamFiles.length === 0) return null;
+  // Folded like manifest screening: on a case-insensitive filesystem
+  // `lib/Local` and `lib/local` are one location. The folding is conservative
+  // (it can only add aliases), which is safe on case-sensitive ones too.
+  const fold = foldedPath;
+  const dir = fold(path.endsWith('/') ? path : `${path}/`);
+  const spec = fold(path.endsWith('/') ? path.slice(0, -1) : path);
+  const preservedChildren = preservedPaths.some((file) => fold(file).startsWith(dir));
+  const preservedExact = preservedPaths.some((file) => fold(file) === spec);
+  const foldedUpstream = foldedListing(upstreamFiles);
+  const targetFile = foldedUpstream.some((file) => file === spec);
+  const targetDir = foldedUpstream.some((file) => file.startsWith(dir));
+  if (preservedChildren && targetFile && !targetDir) {
+    return `the target ships ${spec} as a file but preserved local files sit under it as a directory`;
+  }
+  if (preservedExact && targetDir && !targetFile) {
+    return `the target ships ${spec} as a directory but a preserved local file stands in its place`;
+  }
+  return null;
+}
+
+/**
+ * Whether ONE concrete checkout spec cannot be written safely because the
+ * preserved local layout disagrees about its shape — the entry-level
+ * preservedCheckoutCollision() check applied at the depth the checkout
+ * actually writes. A manifest entry can be clean at the top while a target
+ * file sits where preserved local files form a directory (`lib/nested` shipped
+ * as a file, `lib/nested/local.md` preserved), or a target directory sits on a
+ * preserved local file's place. Git resolves either by deleting the preserved
+ * side, so both planners refuse the entry before any git run. Ordinary
+ * siblings share neither prefix and still update.
+ *
+ * @param {string} spec - Concrete target file the checkout would write.
+ * @param {string[]} preservedPaths - Files the update keeps out of the checkout.
+ * @returns {string | null}
+ */
+export function preservedSpecCollision(spec, preservedPaths) {
+  const file = spec.endsWith('/') ? spec.slice(0, -1) : spec;
+  const foldedFile = foldedPath(file);
+  for (const preserved of preservedPaths) {
+    const foldedPreserved = foldedPath(preserved);
+    if (foldedPreserved === foldedFile) continue;
+    if (foldedPreserved.startsWith(`${foldedFile}/`)) {
+      return `the target ships ${file} as a file but preserved local files sit under it as a directory`;
+    }
+    if (foldedFile.startsWith(`${foldedPreserved}/`)) {
+      return `the target ships files under ${preserved} but a preserved local file stands in its place`;
+    }
+  }
+  return null;
+}
+
+/**
+ * The pathspecs apply()'s per-path fallback checkout names for one manifest
+ * entry, by the same rule checkoutSystemPathsBatched() plans the batched run:
+ * a directory entry with preserved files under it, spelled `dir/` or `dir`,
+ * expands to its upstream files minus the preserved ones; every other entry
+ * names itself. The
+ * fallback passes --literal-pathspecs, so no `:(exclude)` spec can reach it —
+ * there it would be read as a literal filename, fail the checkout, and abort
+ * the update (#3825 review). An empty result means the entry's upstream
+ * content is all preserved and there is nothing to check out. An empty
+ * upstreamFiles means the target tree listing is unavailable or the tree is
+ * empty; the entry then names itself and the loop's absent-upstream handling
+ * decides.
+ *
+ * @param {string} path - Manifest entry (`dir/` or a file).
+ * @param {string[]} preservedPaths - Files the update keeps out of the checkout.
+ * @param {string[]} upstreamFiles - Every file in the target tree (`ls-tree -r --name-only`).
+ * @returns {string[]}
+ */
+export function fallbackCheckoutSpecs(path, preservedPaths, upstreamFiles) {
+  if (upstreamFiles.length === 0) return [path];
+  // A directory entry need not end in '/': the manifest validators accept the
+  // slashless spelling, so directory-ness is read from the TARGET listing —
+  // the entry claims a directory exactly when the listing ships children
+  // under `dir/`. preservedPaths describe the local tree; when the two trees
+  // disagree about the entry's kind the entry names itself here and
+  // preservedCheckoutCollision() makes the caller refuse. Matching `dir/`
+  // with its slash keeps `mode` from claiming `modes/`.
+  const dir = path.endsWith('/') ? path : `${path}/`;
+  const targetChildren = upstreamFiles.filter((file) => file.startsWith(dir));
+  if (targetChildren.length === 0) return [path];
+  if (!preservedPaths.some((file) => file.startsWith(dir))) return [path];
+  const preservedSet = new Set(preservedPaths);
+  return targetChildren.filter((file) => !preservedSet.has(file));
+}
+
+/**
+ * The fallback's literal checkout for one manifest entry, in argvBatches()
+ * runs under the same ARGV_BUDGET rule checkoutSystemPathsBatched() uses: a
+ * directory entry with preserved files under it can expand to thousands of
+ * filenames, and one git call carrying all of them outgrows a Windows
+ * command line, aborting an update that batching would have completed. The
+ * fixed arguments (including the pinned target and the '--' separator)
+ * count against each batch's budget. Throws on the first failed batch; the
+ * caller's per-path restore then covers whatever earlier batches wrote.
+ *
+ * @param {string[]} fallbackSpecs - Output of fallbackCheckoutSpecs() for the entry.
+ * @param {string} targetCommit
+ * @param {{git?: Function}} [ctx] - `git` is a test seam.
+ */
+export function fallbackCheckoutBatched(fallbackSpecs, targetCommit, ctx = {}) {
+  const runGitQuiet = ctx.git || gitQuiet;
+  const fixedArgs = ['--literal-pathspecs', 'checkout', targetCommit, '--'];
+  const fixed = fixedArgs.reduce((total, arg) => total + arg.length + 1, 0);
+  for (const batch of argvBatches(fallbackSpecs, { budget: ARGV_BUDGET - fixed })) {
+    runGitQuiet(...fixedArgs, ...batch);
+  }
+}
+
+/**
+ * apply()'s batched system checkout: every path planSystemCheckout() says needs
+ * one, in argvBatches() runs so no single git call outgrows a Windows command
+ * line, the fixed git arguments counted in the budget. A directory with
+ * preserved files under it is named file by file, its upstream files minus the
+ * preserved ones, instead of as `dir/` plus one `:(exclude)` per preserved
+ * file: a long preserved list would otherwise ride on the command line however
+ * the paths were split. `git checkout <tree> -- <paths>` only adds and updates,
+ * so the two name the same files. Throws on the first failed run;
+ * `ctx.attempted` then holds every manifest entry a run was started for, which
+ * is what the caller has to restore.
+ *
+ * @param {string[]} updatePaths
+ * @param {string[]} preservedPaths
+ * @param {string[]} upstreamFiles - Every file in the target tree.
+ * @param {string} targetCommit
+ * @param {{git?: Function, attempted?: string[]}} [ctx] - `git` is a test seam.
+ * @returns {{updated: string[], skipped: string[]}} Checked-out paths, and paths absent upstream.
+ */
+export function checkoutSystemPathsBatched(updatePaths, preservedPaths, upstreamFiles, targetCommit, ctx = {}) {
+  const runGitQuiet = ctx.git || gitQuiet;
+  const attempted = ctx.attempted || [];
+  const plan = planSystemCheckout(updatePaths, preservedPaths, upstreamFiles);
+  const preservedSet = new Set(preservedPaths);
+  // Refuse a cross-version file/directory collision before any git run: the
+  // checkout would either write the target over the preserved local side or
+  // silently skip what the target ships. Every entry is preflighted before
+  // the first batch writes anything, so a collision late in the list cannot
+  // leave a partial primary write behind. In normal apply the fallback
+  // loop's own collision check runs before the pathFullyPreserved skip, so
+  // the refusal speaks there too.
+  for (const path of plan.checkout) {
+    const collision = preservedCheckoutCollision(path, preservedPaths, upstreamFiles);
+    if (collision) throw new Error(`Cannot check out ${path}: ${collision}`);
+  }
+  // Each pathspec, and the manifest entry it came from. A file entry that is
+  // itself preserved reaches plan.checkout only in the collision shape just
+  // refused, so below only a directory entry can have preserved files under
+  // it.
+  const entryOf = new Map();
+  for (const path of plan.checkout) {
+    // Either directory spelling: a slashless entry with preserved files under
+    // it must expand the same way, or the bare-directory checkout would write
+    // upstream's files over the preserved ones.
+    const dir = path.endsWith('/') ? path : `${path}/`;
+    const hasPreserved = preservedPaths.some((file) => file.startsWith(dir));
+    const specs = hasPreserved ? upstreamFiles.filter((file) => file.startsWith(dir) && !preservedSet.has(file)) : [path];
+    // The entry-level collision check above looks at the entry itself; a
+    // collision can also sit BELOW it, between a concrete target file and the
+    // preserved local layout. Refuse here too, still before the first write.
+    for (const spec of specs) {
+      const specCollision = preservedSpecCollision(spec, preservedPaths);
+      if (specCollision) throw new Error(`Cannot check out ${path}: ${specCollision}`);
+    }
+    for (const spec of specs) entryOf.set(spec, path);
+  }
+  // Literal: with no `:(exclude)` magic left, a file name from the target tree
+  // can never be read as a glob.
+  const fixedArgs = ['--literal-pathspecs', 'checkout', targetCommit, '--'];
+  const fixed = fixedArgs.reduce((total, arg) => total + arg.length + 1, 0);
+  for (const batch of argvBatches([...entryOf.keys()], { budget: ARGV_BUDGET - fixed })) {
+    attempted.push(...new Set(batch.map((spec) => entryOf.get(spec))));
+    runGitQuiet(...fixedArgs, ...batch);
+  }
+  return { updated: plan.checkout, skipped: plan.absent };
+}
+
+/**
  * Preserve byte-for-byte copies of system files before an unavoidable
  * overwrite. The self-bootstrap stage cannot use the normal "keep local"
  * path: it must load the fetched updater to remain forward-compatible. A
@@ -2927,37 +3293,535 @@ export function backupSystemFiles(files, ctx = {}) {
   });
 }
 
+/**
+ * Return system paths an update had changed to their pre-update state.
+ *
+ * @param {string[]} paths - SYSTEM_PATHS entries (files or directories) to restore.
+ * @param {Set<string>} protectedPaths - Paths dirty before the update (initialStatusPaths).
+ * @param {{git?: Function, root?: string, exclude?: string[]}} [ctx] - `git` and
+ *   `root` are test seams. `exclude` lists the files the update kept out of its
+ *   checkout (preservedPaths): they still hold the user's version, so they stay
+ *   as they are.
+ */
 export function revertPaths(paths, protectedPaths = new Set(), ctx = {}) {
   const runGit = ctx.git || git;
   const root = ctx.root || ROOT;
+  const exclude = ctx.exclude || [];
   if (paths.length === 0) return;
+  const stranded = [];
+  const unchecked = [];
+  const unrestored = [];
+  // A file the update kept out is never one of its additions either.
+  if (exclude.length > 0) protectedPaths = new Set([...protectedPaths, ...exclude]);
   // Must restore from HEAD, not from the index (#915 bug 1). After
   // `git checkout <target-ref> -- <path>` leaves the index holding the new
   // content, so `git checkout -- <path>` (index→worktree) is a no-op.
   // `git checkout HEAD -- <path>` resets both the index and the worktree
   // to the pre-update commit, which is the correct rollback target.
   for (const p of paths) {
-    try {
-      runGit('checkout', 'HEAD', '--', p);
-    } catch (err) {
-      const pathspec = p.endsWith('/') ? p.slice(0, -1) : p;
-      // Only remove if the path genuinely doesn't exist in HEAD.
-      // Other errors (permissions, corrupt refs) should re-throw.
-      let existsInHead = true;
-      try { runGit('cat-file', '-e', `HEAD:${pathspec}`); } catch { existsInHead = false; }
-      if (existsInHead) throw err;
-      // Path was newly introduced by the update — remove it so the
-      // working tree is consistent with HEAD.
-      try { runGit('rm', '-r', '-f', '--ignore-unmatch', '--', pathspec); } catch { /* ignore */ }
-      try { rmSync(join(root, pathspec), { recursive: true, force: true }); } catch { /* already gone */ }
+    const pathspec = p.endsWith('/') ? p.slice(0, -1) : p;
+    // The update checked a directory out with `:(exclude)` for each preserved
+    // file under it (#2337), so a preserved file with an uncommitted edit kept
+    // that edit. A bare `git checkout HEAD -- <dir>` would reset it to HEAD:
+    // restore with the same exclusions. When they leave nothing of the
+    // directory in HEAD, git fails with "did not match any file(s)", so skip
+    // the checkout; the additions below are still removed.
+    const kept = exclude.filter((file) => file === pathspec || file.startsWith(`${pathspec}/`));
+    if (kept.includes(pathspec)) continue;
+    if (kept.length === 0 || headHasFilesBesides(pathspec, kept, runGit)) {
+      try {
+        // literal: a kept file is a real filename, and one like `docs/[x].md`
+        // read as a glob would exclude the wrong files and reset this one.
+        runGit('checkout', 'HEAD', '--', p, ...kept.map((file) => `${LITERAL_EXCLUDE_PATHSPEC_PREFIX}${file}`));
+      } catch (err) {
+        // Only remove if the path genuinely doesn't exist in HEAD.
+        let existsInHead = true;
+        try { runGit('cat-file', '-e', `HEAD:${pathspec}`); } catch { existsInHead = false; }
+        if (existsInHead) {
+          // A persistent write blocker (an unwritable directory, a file held
+          // open) can defeat the HEAD checkout itself: the old behaviour
+          // rethrew here, which skipped the additions cleanup below and every
+          // path after this one. Record the failure with its specific error
+          // and fall through instead - the update's additions under the path
+          // are still removed, the remaining paths are still restored, and
+          // the caller hears the honest failure once everything was tried.
+          unrestored.push(`${pathspec} (${String(err.message).split('\n')[0]})`);
+        } else {
+          // A file newly introduced by the update is removed so the working tree
+          // matches HEAD. A directory is not removed wholesale: it may already have
+          // held the user's own untracked files before the update created it
+          // upstream, and deleting it took those along. removeAdditionsNotInHead()
+          // below deletes only what the update added to it.
+          if (!isDirectoryPath(p, join(root, pathspec))) {
+            try { runGit('rm', '-f', '--ignore-unmatch', '--', pathspec); } catch { /* ignore */ }
+            try { rmSync(join(root, pathspec), { force: true }); } catch { /* already gone */ }
+          }
+        }
+      }
     }
     // A directory pathspec that exists in HEAD checks out cleanly above, so the
     // catch never runs — but `git checkout HEAD -- docs/` only restores files
     // HEAD already knows about. Files the update introduced *under* that
     // directory are not in HEAD, so they survive the rollback as staged
     // additions and the tree is left dirtier than before the update (#2015).
-    removeAdditionsNotInHead(p, protectedPaths, ctx);
+    try {
+      stranded.push(...removeAdditionsNotInHead(p, protectedPaths, ctx));
+    } catch {
+      unchecked.push(p);
+    }
   }
+  // An addition that could not be unstaged, or a path whose additions could not
+  // even be listed, leaves the tree possibly short of HEAD. The other paths are
+  // restored first; then the caller hears it failed, so it does not report a
+  // full restore and points at `rollback` instead.
+  const problems = [];
+  if (unrestored.length > 0) problems.push(`could not restore from HEAD: ${unrestored.join(', ')}`);
+  if (stranded.length > 0) problems.push(`could not remove ${stranded.length} file(s) the update added: ${stranded.join(', ')}`);
+  if (unchecked.length > 0) problems.push(`could not list what the update added under ${unchecked.join(', ')}`);
+  if (problems.length > 0) throw new Error(problems.join('; '));
+}
+
+/**
+ * Does HEAD hold any file under a pathspec other than the excluded ones?
+ * An unreadable tree answers yes, so the checkout runs and reports the real error.
+ */
+function headHasFilesBesides(pathspec, excluded, runGit) {
+  let files;
+  try {
+    files = runGit('ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', pathspec).split('\0').filter(Boolean);
+  } catch {
+    return true;
+  }
+  const skip = new Set(excluded);
+  return files.some((file) => !skip.has(file));
+}
+
+/** A SYSTEM_PATHS entry that names a directory: by its trailing slash, or on disk. */
+function isDirectoryPath(entry, absolute) {
+  if (entry.endsWith('/')) return true;
+  try {
+    return lstatSync(absolute).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Put back the system paths an update had checked out before it failed.
+ *
+ * An update checks files out one path at a time and commits them at the end, so
+ * a failure in between (a file another program holds open, a path too long for
+ * Windows) leaves the earlier paths at the new version, uncommitted, while
+ * VERSION still names the old one. Both callers rethrow afterwards; this only
+ * stops them leaving the install half-updated, and says so either way.
+ *
+ * @param {string[]} paths - Paths the failed update had checked out.
+ * @param {Set<string>} protectedPaths - Paths dirty before the update, as for revertPaths().
+ * @param {{what: string, git?: Function, root?: string, exclude?: string[]}} options -
+ *   `what` names the paths in the message; `exclude` (the preserved files) and the
+ *   `git` and `root` test seams go to revertPaths().
+ * @returns {boolean} false when the restore itself failed.
+ */
+export function restoreAfterFailedUpdate(paths, protectedPaths, { what, ...ctx }) {
+  if (paths.length === 0) return true;
+  try {
+    revertPaths(paths, protectedPaths, ctx);
+    console.error(`Restored ${paths.length} ${what} from HEAD.`);
+    return true;
+  } catch (err) {
+    console.error(`Could not restore the ${what} (${err.message}).`);
+    console.error('Run `node update-system.mjs rollback` to return to the version before this update.');
+    return false;
+  }
+}
+
+/**
+ * Put a saved copy's bytes back at a worktree path without following a link.
+ *
+ * A forced checkout can replace a user's file with a symlink (upstream tracks
+ * some paths as mode 120000). copyFileSync() follows a symlink at its
+ * destination, so a plain copy would write the user's bytes into the link's
+ * referent, a different file. A symlink at the destination is removed first so
+ * the copy recreates a regular file at the path; a symlinked parent directory
+ * is refused, since the write would land outside the path's own directory.
+ * The source copy is never touched, so a failure leaves the .bak in place.
+ *
+ * @param {string} root - Repo root.
+ * @param {string} backup - Repo-relative source copy.
+ * @param {string} file - Repo-relative destination.
+ * @param {Function} copyFile - copyFileSync or a test seam.
+ */
+function restoreBytesWithoutFollowingLinks(root, backup, file, copyFile) {
+  const linked = symlinkedAncestor(file, root);
+  if (linked) throw new Error(`${linked} is a symlink; not writing through it`);
+  const destination = join(root, ...file.split('/'));
+  let isLink = false;
+  try {
+    isLink = lstatSync(destination).isSymbolicLink();
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+  if (isLink) unlinkSync(destination);
+  copyFile(join(root, ...backup.split('/')), destination);
+}
+
+/**
+ * Put an install's own edits to updater files back after a failed self-reexec.
+ *
+ * The self-bootstrap overwrites updater files this install had changed, after
+ * saving each one as a .bak (backupSystemFiles). When the update then fails,
+ * restoreAfterFailedUpdate() returns them to HEAD, which is not what the user
+ * had: their edit would survive only in the .bak. Copy each saved backup back
+ * over its file. The .bak stays, as the update promised it would.
+ *
+ * @param {{file: string, backup: string}[]} backups - Successful backupSystemFiles() results.
+ * @param {{root?: string, copyFile?: Function}} [ctx] - Test seams.
+ * @returns {string[]} Files whose local version could not be put back.
+ */
+export function restoreBootstrapBackups(backups, ctx = {}) {
+  const root = ctx.root || ROOT;
+  const copyFile = ctx.copyFile || copyFileSync;
+  const failed = [];
+  for (const { file, backup } of backups) {
+    try {
+      restoreBytesWithoutFollowingLinks(root, backup, file, copyFile);
+      console.error(`Put back your local version of ${file} (the copy in ${backup} stays).`);
+    } catch (err) {
+      failed.push(file);
+      console.error(`Could not put back your local version of ${file} (${err.message}); it is in ${backup}.`);
+    }
+  }
+  return failed;
+}
+
+/**
+ * The pre-update index entry (mode + blob) for every path that was STAGED
+ * before apply() ran, read from the porcelain snapshot already taken at the
+ * start. Unstaged and untracked paths need no record: restoring them means
+ * returning the index to HEAD's entry, which `git reset -q HEAD -- <path>`
+ * does without any saved state.
+ *
+ * @param {{code: string, path: string}[]} statusEntries - parsePorcelainStatus() output.
+ * @param {{gitRaw?: Function, root?: string}} [ctx] - Test seams.
+ * @returns {Map<string, {mode: string, sha: string}>}
+ */
+export function capturePreUpdateIndex(statusEntries, ctx = {}) {
+  const root = ctx.root || ROOT;
+  const runRaw = ctx.gitRaw || ((...args) => gitRawIn(root, ...args));
+  const staged = new Set(
+    statusEntries
+      .filter((entry) => entry.code[0] !== ' ' && entry.code[0] !== '?' && entry.code[0] !== '!')
+      .map((entry) => entry.path),
+  );
+  const state = new Map();
+  // The index and the worktree are recorded apart, because a deletion can be
+  // in either one alone:
+  // - `D ` + `?? path`: the entry was removed from the index and a new file
+  //   put on disk. The index has no entry; the file stays (deleted: false).
+  // - `MD` / `AD`: an edit was staged, then the file deleted. The staged blob
+  //   is recorded below; the file is absent (deleted: true).
+  // - ` D`: an unstaged deletion. The index is HEAD's; the file is absent.
+  // - a rename's origin: the entry moved to the destination and the file with
+  //   it. It is the staged deletion's shape, or a checkout that recreates it
+  //   is undone as a HEAD reset — which resurrects the file and degrades the
+  //   staged rename to a copy.
+  // A checkout that recreated an absent file is then undone as a deletion
+  // instead of being reset to HEAD's entry (which would resurrect the file).
+  const untracked = new Set(statusEntries.filter((entry) => entry.code === '??').map((entry) => entry.path));
+  for (const entry of statusEntries) {
+    const stagedDeletion = entry.code[0] === 'D' || entry.renameOrigin === true;
+    if (stagedDeletion || entry.code[1] === 'D') {
+      state.set(entry.path, { deleted: !untracked.has(entry.path), stagedDeletion });
+      if (stagedDeletion) staged.delete(entry.path);
+    }
+  }
+  if (staged.size === 0) return state;
+  // ls-files -s records mode and blob for every index entry; -z keeps quoting
+  // out of unusual names, the same reason the status parse uses it.
+  for (const record of runRaw('ls-files', '-s', '-z').split('\0')) {
+    if (!record) continue;
+    const tab = record.indexOf('\t');
+    const [mode, sha] = record.slice(0, tab).split(' ');
+    const path = record.slice(tab + 1);
+    if (!staged.has(path)) continue;
+    const entry = { ...state.get(path), mode, sha };
+    // The worktree state is a third fact, independent of HEAD and the staged
+    // blob: one edit can be staged while the disk holds other content — bytes
+    // the local-edit detector credits to upstream (taken ahead of a release,
+    // or a reverted edit), so no .bak protects them. Record what the disk
+    // held so a failed update restores exactly that state:
+    // - a symlink is recorded by its TARGET and recreated, never followed:
+    //   hashing it would read the referent, and writing the staged blob would
+    //   materialize a regular file over the link;
+    // - a regular file's RAW bytes and exec bit, read straight from disk: a
+    //   git blob round trip would run the clean and smudge filters
+    //   (autocrlf, eol attributes, custom filters), which are not byte-exact;
+    //   the path instead of guessing the disk held the staged blob.
+    const diskPath = join(root, ...path.split('/'));
+    let stat = null;
+    try {
+      stat = lstatSync(diskPath);
+    } catch (err) {
+      // ENOENT is the staged-then-deleted shape: nothing on disk to record,
+      // and the restore removes what the checkout recreated.
+      if (err?.code !== 'ENOENT') entry.worktreeCaptureFailed = true;
+    }
+    if (stat?.isSymbolicLink()) {
+      try {
+        entry.worktreeSymlink = readlinkSync(diskPath);
+      } catch {
+        entry.worktreeCaptureFailed = true;
+      }
+    } else if (stat?.isFile()) {
+      entry.worktreePerms = stat.mode & 0o7777;
+      try {
+        entry.worktreeBytes = readFileSync(diskPath);
+      } catch {
+        entry.worktreeCaptureFailed = true;
+      }
+    } else if (stat) {
+      // A directory, FIFO, socket or device is not a regular file: reading it
+      // would block or return nothing meaningful, so the path is reported as
+      // unrecorded and its bytes are left as the checkout wrote them.
+      entry.worktreeCaptureFailed = true;
+    }
+    state.set(path, entry);
+  }
+  return state;
+}
+
+/**
+ * Re-take the pre-update snapshot at a write boundary: after the fetch and the
+ * other network waits, immediately before updater or system files are backed
+ * up and checked out. The snapshot apply() takes at its start predates those
+ * waits. A path the user edited or staged during them is not in it, so a
+ * failed update would reset that edit to HEAD (it is not "protected") and a
+ * restaged blob would come back as the older entry. Both the dirty-path set and
+ * the staged-entry map are rebuilt in place from current status, so every
+ * holder of them (protected set, restore exclusions, dirty-state restore)
+ * sees the same, current picture. The user-layer violation check still
+ * compares against this snapshot, so only changes made AFTER the boundary
+ * can be attributed to the update.
+ *
+ * @param {Set<string>} statusPaths - initialStatusPaths, rebuilt in place.
+ * @param {Map<string, object>} indexState - initialIndexState, rebuilt in place.
+ * @param {{statusEntries?: {code: string, path: string}[], gitRaw?: Function, root?: string}} [ctx] - Test seams.
+ * @returns {string[]} Paths dirty now that were not in the snapshot being replaced.
+ */
+export function refreshPreUpdateSnapshot(statusPaths, indexState, ctx = {}) {
+  // Read first: a failed status leaves the snapshot being replaced untouched.
+  const entries = ctx.statusEntries || gitStatusEntries(ctx.root || ROOT);
+  const fresh = capturePreUpdateIndex(entries, ctx);
+  const added = entries.map((entry) => entry.path).filter((file) => !statusPaths.has(file));
+  statusPaths.clear();
+  for (const entry of entries) statusPaths.add(entry.path);
+  indexState.clear();
+  for (const [file, value] of fresh) indexState.set(file, value);
+  return added;
+}
+
+/**
+ * Create a short-named sibling (`.cor-<8 hex>`) with `create(path)`, an
+ * exclusive create (symlinkSync, or openSync with 'wx') that fails rather than
+ * overwrite. Ownership is explicit, not inferred from an error code: the
+ * sibling is ours only once `create` has returned, and we then record its
+ * device/inode. A failure inside `create` never makes the path ours, so
+ * nothing is removed (EEXIST retries under a new name; any other error
+ * propagates with the path untouched). Limit: a path race by another process
+ * between the identity check and rmSync is not prevented.
+ * @param {string} dir
+ * @param {(path: string) => (number|void)} create - May return an open fd it created.
+ * @param {{tempSuffix?: () => string}} [ctx] - Test seam for the random suffix.
+ * @returns {{path: string, dev: bigint, ino: bigint}} The path this call created.
+ */
+function createRestoreSibling(dir, create, ctx = {}) {
+  const suffix = ctx.tempSuffix || (() => randomBytes(4).toString('hex'));
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const path = join(dir, `.cor-${suffix()}`);
+    let fd;
+    try {
+      fd = create(path);
+    } catch (err) {
+      if (err && err.code === 'EEXIST') continue;
+      throw err;
+    }
+    // Identity of the object we created: the open descriptor when we hold one.
+    const st = typeof fd === 'number' ? fstatSync(fd, { bigint: true }) : lstatSync(path, { bigint: true });
+    return { path, fd, dev: st.dev, ino: st.ino };
+  }
+  throw new Error('could not find an unused temporary name for the restore');
+}
+
+/**
+ * Remove a sibling this restore created, but only if the path still is that
+ * same object (device and inode): if something replaced it since, it is not
+ * ours and stays.
+ * @param {{path: string, dev: bigint, ino: bigint}} sibling
+ */
+function removeOwnedSibling(sibling) {
+  try {
+    const st = lstatSync(sibling.path, { bigint: true });
+    if (st.dev === sibling.dev && st.ino === sibling.ino) rmSync(sibling.path, { force: true });
+  } catch { /* already gone: nothing to remove */ }
+}
+
+/**
+ * Return every pre-update-dirty path a failed update's checkouts wrote to its
+ * exact pre-update state, where revertPaths() deliberately leaves them alone
+ * (resetting them to HEAD would destroy an edit the checkout left
+ * byte-identical, and a preserved file was never written at all). For each
+ * written dirty file:
+ * - the worktree gets the local edit back from its .bak when the checkout
+ *   overwrote different bytes (the --force shape backupSystemFiles() covers);
+ *   an equal-content edit needs no copy, since the checkout wrote the same
+ *   bytes it found;
+ * - the index gets its pre-update entry back: the recorded mode+blob for an
+ *   edit staged before apply, HEAD's entry for an unstaged one (or no entry,
+ *   when HEAD does not track the path), so `git status` after the restore
+ *   shows exactly what the user had rather than the blob the checkout staged.
+ * Failures are reported, not thrown: every other path still gets its restore,
+ * matching revertPaths()'s record-and-continue contract.
+ *
+ * @param {string[]} entries - Manifest entries the update's checkouts wrote.
+ * @param {{initialStatusPaths: Set<string>, initialIndexState: Map<string, {mode: string, sha: string}>, backupByFile?: Map<string, string>, preservedSet?: Set<string>}} state
+ * @param {{git?: Function, root?: string, copyFile?: Function}} [ctx] - Test seams.
+ * @returns {string[]} Files whose pre-update state could not be fully restored.
+ */
+export function restoreWrittenDirtyState(entries, state, ctx = {}) {
+  const root = ctx.root || ROOT;
+  const copyFile = ctx.copyFile || copyFileSync;
+  const runGit = ctx.git || gitQuiet;
+  const backupByFile = state.backupByFile || new Map();
+  const preservedSet = state.preservedSet || new Set();
+  // A forced-overwritten IGNORED file is at-risk and backed up like any
+  // untracked one (#5088), but `git status --untracked-files=all` does not
+  // report ignored paths, so initialStatusPaths never names it: only its .bak
+  // records that the update wrote over pre-update local content. Include the
+  // backed-up files, or the restore drops the staged blob the checkout wrote
+  // without putting the user's bytes back.
+  const dirtyCandidates = new Set([...state.initialStatusPaths, ...backupByFile.keys()]);
+  const writtenDirty = [...dirtyCandidates].filter((file) =>
+    !preservedSet.has(file) && entries.some((entry) => pathMatchesManifest(file, entry)));
+  const unrestored = [];
+  for (const file of writtenDirty) {
+    const backup = backupByFile.get(file);
+    if (!backup) continue;
+    try {
+      restoreBytesWithoutFollowingLinks(root, backup, file, copyFile);
+      console.error(`Put back your local version of ${file} (the copy in ${backup} stays).`);
+    } catch (err) {
+      unrestored.push(`${file} (${String(err.message).split('\n')[0]})`);
+    }
+  }
+  for (const file of writtenDirty) {
+    const staged = state.initialIndexState.get(file);
+    const backup = backupByFile.get(file);
+    try {
+      // The file the checkout recreated is removed below, and a symlinked
+      // parent would point that delete outside the worktree: refuse it here,
+      // before the index changes, as restoreBytesWithoutFollowingLinks does.
+      const linked = staged?.deleted ? symlinkedAncestor(file, root) : null;
+      if (linked) throw new Error(`${linked} is a symlink; the recreated file was left in place`);
+      // The index first, independently of what is on disk: a staged deletion
+      // had no entry (update-index removes it whatever the file holds, where
+      // `git rm --cached` refuses content that differs from HEAD and the
+      // index), a staged edit had its recorded blob, anything else HEAD's.
+      if (staged?.stagedDeletion) runGit('update-index', '--force-remove', '--', file);
+      else if (staged?.sha) {
+        runGit('update-index', '--cacheinfo', `${staged.mode},${staged.sha},${file}`);
+        // The worktree goes back to its own recorded pre-update bytes, not
+        // assumed to be the staged blob: the .bak put back above covers an
+        // at-risk edit, but an edit the local-edit detector credits to a
+        // previous update gets no backup, and its on-disk bytes can be the
+        // staged edit, the update's own content taken ahead of a release, or
+        // a reverted edit. The recorded raw bytes (or symlink target) are
+        // written back directly, never through git's clean and smudge
+        // filters, which are not byte-exact. Skipped when the disk already
+        // matches, and refused through a symlinked parent for
+        // restoreBytesWithoutFollowingLinks()'s reason.
+        if (!backup) {
+          const linkedParent = symlinkedAncestor(file, root);
+          if (linkedParent) throw new Error(`${linkedParent} is a symlink; the pre-update worktree state was not put back`);
+          if (staged.worktreeCaptureFailed) throw new Error('the pre-update worktree state could not be recorded, so the checkout\'s bytes were left as they are');
+          const diskPath = join(root, ...file.split('/'));
+          if (staged.worktreeSymlink !== undefined) {
+            // The path was itself a symlink: put the link back, never its referent's bytes.
+            let current = null;
+            try {
+              current = lstatSync(diskPath).isSymbolicLink() ? readlinkSync(diskPath) : null;
+            } catch { /* absent: recreate below */ }
+            if (current !== staged.worktreeSymlink) {
+              // Create the replacement first, then rename it over the path, so a
+              // failed symlink creation leaves the checkout's file in place.
+              const linkTmp = createRestoreSibling(dirname(diskPath), (p) => symlinkSync(staged.worktreeSymlink, p), ctx);
+              try {
+                (ctx.rename || renameSync)(linkTmp.path, diskPath);
+              } catch (err) {
+                removeOwnedSibling(linkTmp);
+                throw err;
+              }
+            }
+          } else if (staged.worktreeBytes) {
+            // Raw bytes back, written directly: `git restore` would pass them
+            // through the smudge filter. A symlink the checkout left at the
+            // path is unlinked first so the write cannot follow it.
+            let current = null;
+            let currentPerms = null;
+            let isLink = false;
+            try {
+              const st = lstatSync(diskPath);
+              isLink = st.isSymbolicLink();
+              currentPerms = st.mode & 0o7777;
+              if (!isLink) current = readFileSync(diskPath);
+            } catch { /* absent: written below */ }
+            const wantedPerms = staged.worktreePerms ?? 0o644;
+            if (!(current && current.equals(staged.worktreeBytes) && currentPerms === wantedPerms)) {
+              // Replace rather than overwrite, and only after a complete write:
+              // the checkout's file may be more readable than the user's was,
+              // so the bytes go into a new sibling created with the recorded
+              // permissions, then renamed over the path. A failed write leaves
+              // the existing file in place (rename also replaces a symlink
+              // itself without following it).
+              // A short basename in the same directory: appending to the file's own name
+              // can exceed NAME_MAX for a long path component.
+              // Exclusive create (no overwrite); the bytes are then written
+              // without following a symlink swapped in at that name.
+              const tmp = createRestoreSibling(
+                dirname(diskPath),
+                (p) => openSync(p, 'wx', 0o600),
+                ctx,
+              );
+              try {
+                // Write and chmod through the descriptor we created, never by
+                // reopening the pathname.
+                (ctx.writeFile || ((_p, data, fd) => writeFileSync(fd, data)))(tmp.path, staged.worktreeBytes, tmp.fd);
+                fchmodSync(tmp.fd, wantedPerms);
+                closeSync(tmp.fd);
+                tmp.fd = undefined;
+                (ctx.rename || renameSync)(tmp.path, diskPath);
+              } catch (err) {
+                if (tmp.fd !== undefined) { try { closeSync(tmp.fd); } catch { /* ignore */ } }
+                removeOwnedSibling(tmp);
+                throw err;
+              }
+            }
+          }
+          // No record and no capture failure: the path was absent before the
+          // update (a staged edit then deleted); it is removed again below.
+        }
+      } else runGit('--literal-pathspecs', 'reset', '-q', 'HEAD', '--', file);
+      // Then the worktree: a file absent before the update is removed again.
+      // An untracked replacement (deleted: false) was put back from its .bak.
+      if (staged?.deleted) rmSync(join(root, ...file.split('/')), { force: true });
+    } catch (err) {
+      unrestored.push(`${file} (${String(err.message).split('\n')[0]})`);
+    }
+  }
+  if (unrestored.length > 0) {
+    console.error(`Could not fully restore the pre-update state of: ${unrestored.join(', ')}`);
+    console.error('Run `node update-system.mjs rollback` to return to the version before this update.');
+  }
+  return unrestored;
 }
 
 /**
@@ -2975,6 +3839,8 @@ export function revertPaths(paths, protectedPaths = new Set(), ctx = {}) {
  *   runner (defaults to the module `git`, bound to ROOT) and the working-tree
  *   root used for filesystem deletes. Production always uses the defaults; only
  *   the behavioral rollback test overrides them to drive a throwaway repo.
+ * @returns {string[]} Additions that could not be unstaged, left in place.
+ * @throws When the additions cannot be listed: that is not proof there are none.
  */
 export function removeAdditionsNotInHead(pathspec, protectedPaths = new Set(), ctx = {}) {
   const runGit = ctx.git || git;
@@ -2985,10 +3851,12 @@ export function removeAdditionsNotInHead(pathspec, protectedPaths = new Set(), c
     // -z: NUL-delimited, unquoted output, so paths containing spaces or even
     // newlines survive intact — `split('\n').trim()` would mangle them.
     added = runGit('diff', '--cached', '-z', '--name-only', '--diff-filter=A', 'HEAD', '--', spec);
-  } catch {
-    // No HEAD yet, or an unreadable pathspec — nothing safe to clean up.
-    return;
+  } catch (err) {
+    // Nothing is deleted without the list, but an unreadable index or HEAD is
+    // not "the update added nothing": the caller has to know it was not checked.
+    throw new Error(`could not list the additions under ${spec} (${err.message})`, { cause: err });
   }
+  const stranded = [];
   for (const file of added.split('\0').filter(Boolean)) {
     // Never touch something the user already had staged before the update —
     // only additions THIS update introduced (#2015 review: no data loss).
@@ -3002,11 +3870,13 @@ export function removeAdditionsNotInHead(pathspec, protectedPaths = new Set(), c
       // the worktree file in place and keep rolling back the rest — deleting
       // the worktree copy now would strand a staged addition with no file.
       console.error(`Rollback: could not unstage ${file}; leaving it untouched.`);
+      stranded.push(file);
     }
     if (removed) {
       try { rmSync(join(root, file), { force: true }); } catch { /* already gone */ }
     }
   }
+  return stranded;
 }
 
 /**
@@ -3069,21 +3939,60 @@ export function expandToShippedFiles(paths, ref = 'FETCH_HEAD', ctx = {}) {
   const seen = new Set();
   const files = [];
   const take = (p) => { if (p && !seen.has(p)) { seen.add(p); files.push(p); } };
+  // Deliberately uncaught, for the same reason as isTracked: `ls-tree --
+  // absent/` exits 0 with empty output, so a stale manifest entry needs no
+  // handling here. A throw is therefore a real failure — an unreadable ref,
+  // a timeout, a corrupt object store — and swallowing it would report "this
+  // directory ships nothing" and drop every file under it from staging.
+  //
+  // -z: raw, NUL-separated names. Without it git quotes anything non-ASCII
+  // per core.quotePath, and a quoted name is not a usable pathspec.
+  // --literal-pathspecs: a directory prefix still resolves, but no name is
+  // ever reinterpreted as a glob.
+  const expandDir = (dir) => {
+    const listed = runGit('--literal-pathspecs', 'ls-tree', '-r', '--name-only', '-z', ref, '--', dir);
+    for (const file of listed.split('\0')) take(file);
+  };
+
+  // A slashless entry can still name a directory in the target tree (#7250):
+  // passed through as a filename it reaches addPaths, whose rejectDirectories
+  // guard throws on it, and the update stops at staging. Probe every slashless
+  // entry in ONE ls-tree so ordinary file entries stay a single extra call for
+  // the whole manifest; only actual directories pay for a recursive listing.
+  const slashless = paths.filter((path) => !path.endsWith('/'));
+  const slashlessSet = new Set(slashless);
+  const slashlessDirs = new Set();
+  if (slashless.length > 0) {
+    // -t: a probe covering both `lib` and `lib/nested` descends into lib for
+    // the nested pathspec, and without -t git drops the lib tree record from
+    // the output. The parent then reads as an ordinary file below, a bare
+    // directory reaches addPaths, and its guard stops the update at staging.
+    // argvBatches with the fixed arguments counted: several hundred slashless
+    // entries in one call can outgrow a Windows command line, and this probe
+    // is deliberately uncaught (see above), so it must not be able to throw
+    // for that reason outside the staging try.
+    const fixedArgs = ['--literal-pathspecs', 'ls-tree', '-z', '-t', ref, '--'];
+    const fixed = fixedArgs.reduce((total, arg) => total + arg.length + 1, 0);
+    let probed = '';
+    for (const batch of argvBatches(slashless, { budget: ARGV_BUDGET - fixed })) {
+      probed += runGit(...fixedArgs, ...batch);
+    }
+    for (const record of probed.split('\0')) {
+      if (!record) continue;
+      const tab = record.indexOf('\t');
+      if (tab === -1) continue;
+      // "<mode> SP <type> SP <sha> TAB <name>"; a prefix pathspec could match
+      // a longer name, so only an exact hit on a probed entry counts.
+      if (record.slice(0, tab).split(' ')[1] === 'tree' && slashlessSet.has(record.slice(tab + 1))) {
+        slashlessDirs.add(record.slice(tab + 1));
+      }
+    }
+  }
 
   for (const path of paths) {
-    if (!path.endsWith('/')) { take(path); continue; }
-    // Deliberately uncaught, for the same reason as isTracked: `ls-tree --
-    // absent/` exits 0 with empty output, so a stale manifest entry needs no
-    // handling here. A throw is therefore a real failure — an unreadable ref,
-    // a timeout, a corrupt object store — and swallowing it would report "this
-    // directory ships nothing" and drop every file under it from staging.
-    //
-    // -z: raw, NUL-separated names. Without it git quotes anything non-ASCII
-    // per core.quotePath, and a quoted name is not a usable pathspec.
-    // --literal-pathspecs: a directory prefix still resolves, but no name is
-    // ever reinterpreted as a glob.
-    const listed = runGit('--literal-pathspecs', 'ls-tree', '-r', '--name-only', '-z', ref, '--', path);
-    for (const file of listed.split('\0')) take(file);
+    if (path.endsWith('/')) { expandDir(path); continue; }
+    if (slashlessDirs.has(path)) { expandDir(`${path}/`); continue; }
+    take(path);
   }
   return files;
 }
@@ -3133,21 +4042,27 @@ const ARGV_BUDGET = 8000;
  * any git call that names files one by one. A single path wider than the
  * budget still goes out on its own.
  *
+ * `cost` is what one path adds to the command line (by default the path and a
+ * separator), and `budget` what the paths may use, for a caller whose command
+ * also carries fixed arguments or per-path extras.
+ *
  * @param {string[]} paths
+ * @param {{cost?: (path: string) => number, budget?: number}} [options]
  * @returns {string[][]}
  */
-function argvBatches(paths) {
+function argvBatches(paths, { cost = (path) => path.length + 1, budget: limit = ARGV_BUDGET } = {}) {
   const batches = [];
   let batch = [];
   let budget = 0;
   for (const path of paths) {
-    if (batch.length > 0 && budget + path.length + 1 > ARGV_BUDGET) {
+    const size = cost(path);
+    if (batch.length > 0 && budget + size > limit) {
       batches.push(batch);
       batch = [];
       budget = 0;
     }
     batch.push(path);
-    budget += path.length + 1;
+    budget += size;
   }
   if (batch.length > 0) batches.push(batch);
   return batches;
@@ -3300,6 +4215,7 @@ function rejectDirectories(paths, root) {
 // place that has to recognise such an entry again — the index-commit guard —
 // reads the prefix from here rather than re-spelling it.
 const EXCLUDE_PATHSPEC_PREFIX = ':(exclude)';
+const LITERAL_EXCLUDE_PATHSPEC_PREFIX = ':(exclude,literal)';
 
 /**
  * The concrete FILE list to stage and scope-commit for an update.
@@ -3379,7 +4295,16 @@ export function stagedPathsOutside(owned, preserved = [], run = (...args) => git
   // work into the commit, which is the exact #915 bug 2 regression this guard
   // exists to prevent. NUL-delimited output is unambiguous and unquoted.
   const staged = run('diff', '--cached', '--name-only', '-z');
-  if (!staged) return [];
+  return pathsOutsideUpdate(staged, owned, preserved);
+}
+
+/** Unstaged tracked paths that must be isolated before switching branches. */
+export function unstagedPathsOutside(owned, preserved = [], run = (...args) => gitRawIn(ROOT, ...args)) {
+  return pathsOutsideUpdate(run('diff', '--name-only', '-z'), owned, preserved);
+}
+
+function pathsOutsideUpdate(listed, owned, preserved) {
+  if (!listed) return [];
 
   const files = new Set();
   const dirs = [];
@@ -3393,59 +4318,121 @@ export function stagedPathsOutside(owned, preserved = [], run = (...args) => git
   // `git diff --name-only` / `git ls-files`, which never emit directories.
   const preservedFiles = new Set(preserved);
 
-  return staged.split('\0')
+  return listed.split('\0')
     .filter(path => path !== '')
     .filter(path => preservedFiles.has(path)
       || (!files.has(path) && !dirs.some(dir => path.startsWith(dir))));
 }
 
-function dashboardGoSourcesChanged() {
+/**
+ * Whether any of these paths is an input to the compiled dashboard: a Go
+ * source, or the go.mod/go.sum that pin its dependencies. A dependency bump
+ * changes only those two files, and a binary built before it keeps the old
+ * dependency code until something rebuilds it.
+ *
+ * @param {string[]} paths - Changed paths, relative to the install root.
+ * @returns {boolean}
+ */
+export function dashboardBuildInputsChanged(paths) {
+  return paths.some((path) => path.startsWith('dashboard/')
+    && (path.endsWith('.go') || path === 'dashboard/go.mod' || path === 'dashboard/go.sum'));
+}
+
+/**
+ * The dashboard binary's filename, as build-dashboard.mjs names it. `go build
+ * -o` uses the name exactly as given, so on Windows it must carry the `.exe`:
+ * without it Go writes an extension-less file beside the career-dashboard.exe
+ * the user runs, and that one stays stale.
+ *
+ * @param {string} [platform]
+ * @returns {string}
+ */
+export function dashboardBinaryName(platform = process.platform) {
+  return platform === 'win32' ? 'career-dashboard.exe' : 'career-dashboard';
+}
+
+function dashboardInputsChangedSinceHead() {
   try {
     const changed = git('diff', '--name-only', 'HEAD', '--', 'dashboard');
-    return changed
-      .split('\n')
-      .some(path => path.startsWith('dashboard/') && path.endsWith('.go'));
+    return dashboardBuildInputsChanged(changed.split('\n'));
   } catch {
     return false;
   }
 }
 
 function rebuildDashboardBinaryIfNeeded() {
-  if (!dashboardGoSourcesChanged()) return;
+  if (!dashboardInputsChangedSinceHead()) return;
 
+  const binary = dashboardBinaryName();
   try {
-    execFileSync('go', ['build', '-o', 'career-dashboard', '.'], {
+    execFileSync('go', ['build', '-o', binary, '.'], {
       cwd: join(ROOT, 'dashboard'),
       timeout: DASHBOARD_REBUILD_TIMEOUT_MS,
       stdio: 'pipe',
     });
-    console.log('dashboard binary rebuilt');
+    console.log(`dashboard binary rebuilt (dashboard/${binary})`);
   } catch {
-    console.log('dashboard binary rebuild skipped -- run: cd dashboard && go build -o career-dashboard . manually');
+    console.log('dashboard binary rebuild skipped -- run `npm run build:dashboard` manually');
   }
 }
 
 // ── CHECK ───────────────────────────────────────────────────────
+
+// Session-start latency budget for check(): AGENTS.md runs the check on the
+// first message of every session, so its worst case is user-visible dead time
+// before the first interaction. The default channel makes one curl call, so
+// its worst case is the curl JS backstop (12s). `--channel main` runs its curl
+// calls in parallel (one wall-clock leg) and the git probe after them, so its
+// worst case is the backstop + CHECK_GIT_PROBE_TIMEOUT_MS = 17s, paid
+// ONLY when curl hangs (black-hole egress that swallows packets):
+// deterministic failures — DNS, connection refused, curl missing from PATH —
+// exit immediately regardless of the budget. The curl budget is deliberately
+// not shortened to pay for the probe: on a slow-but-working connection with
+// the git transport blocked, a shorter curl hangs up on an answer that was
+// about to arrive and reports a false "offline" — the bug the git fallback
+// exists to kill, one network over (#2550 review). (The stderr retry notice in
+// checkMainChannel() serves direct terminal invocation; agent harnesses
+// buffer stderr and surface it only after the process exits.)
+const CHECK_CURL_MAX_TIME_S = 10;
+const CHECK_CURL_BACKSTOP_MS = CHECK_CURL_MAX_TIME_S * 1000 + 2000;
+const CHECK_GIT_PROBE_TIMEOUT_MS = 5000;
 
 // curl helper used by check() — curl works inside the Claude Code sandbox
 // where Node's built-in fetch() fails (ENOTFOUND) because the sandbox
 // routes network traffic through an HTTP/HTTPS proxy that fetch() does
 // not respect but curl handles transparently.  The --silent / --fail flags
 // match the failure-handling already used throughout apply().
-function curlGet(url, extraArgs = []) {
+//
+// Resolves the body, or null on any failure. `onError` receives the failure
+// reason, so an "offline" answer can say what failed: ENOENT (curl not on
+// PATH), HTTP 403 (--fail, e.g. API rate limit), a proxy/TLS failure and a
+// real outage all land there. Exported for tests: the broken-curl guard is
+// verified behaviorally by invoking this with a sabotaged PATH.
+export function curlGet(url, extraArgs = [], onError = () => {}) {
   return new Promise((resolve) => {
-    execFile(
-      'curl',
-      ['--silent', '--fail', '--max-time', '10', ...extraArgs, url],
-      { encoding: 'utf-8', timeout: 12000 },
-      (error, stdout) => {
-        if (error) {
-          resolve(null);
-        } else {
-          resolve(stdout.trim());
+    const failed = (detail) => { onError(detail); resolve(null); };
+    // A corrupt or non-executable curl on PATH makes execFile throw
+    // synchronously on Windows (spawn EFTYPE) instead of calling back —
+    // catch that too, so a broken curl degrades to null instead of crashing
+    // check(), which runs silently at the start of every session.
+    try {
+      execFile(
+        'curl',
+        ['--silent', '--fail', '--max-time', String(CHECK_CURL_MAX_TIME_S), ...extraArgs, url],
+        { encoding: 'utf-8', timeout: CHECK_CURL_BACKSTOP_MS },
+        (error, stdout) => {
+          if (!error) return resolve(stdout.trim());
+          // Killed by the JS backstop: error.code is null and the message is
+          // the whole command line. curl hitting its own --max-time exits 28.
+          // Name both, or the rendered detail is a bare "28" or a tautology.
+          if (error.killed) return failed(`timeout (${CHECK_CURL_BACKSTOP_MS / 1000}s)`);
+          if (error.code === 28) return failed(`timeout (${CHECK_CURL_MAX_TIME_S}s)`);
+          failed(String(error.code || error.message.split('\n')[0]));
         }
-      }
-    );
+      );
+    } catch (error) {
+      failed(String(error.code || error.message.split('\n')[0]));
+    }
   });
 }
 
@@ -3531,6 +4518,27 @@ export function refspecForTarget(targetRef) {
 // ── CHANNEL RESOLUTION ──────────────────────────────────────────
 
 /**
+ * Value of a value-taking flag in either `--flag value` or `--flag=value`
+ * form; `undefined` when the flag is absent, `null` when it is present with
+ * no value after it. Same reading as lib/cli-flags.mjs's flagValue()/hasFlag(),
+ * kept local because this file must stay self-loading (see the NOTE at the
+ * top). An `argv.indexOf('--flag')` lookup cannot see the `=` form, so
+ * `apply --channel=main` silently installed the release channel and
+ * `--channel=mian` skipped the unknown-channel check below.
+ *
+ * @param {string[]} argv
+ * @param {string} flag - Flag name including leading dashes.
+ * @returns {string|null|undefined}
+ */
+function argvFlagValue(argv, flag) {
+  const eq = argv.find((a) => typeof a === 'string' && a.startsWith(`${flag}=`));
+  if (eq !== undefined) return eq.slice(flag.length + 1);
+  const idx = argv.indexOf(flag);
+  if (idx === -1) return undefined;
+  return argv[idx + 1] ?? null;
+}
+
+/**
  * Which channel apply() should fetch from: the `--channel` flag wins over
  * CAREER_OPS_UPDATE_CHANNEL (the re-exec'd child's copy of the parent's
  * resolved choice — see resolveTargetRef()'s callers). Unset means the
@@ -3543,9 +4551,9 @@ export function refspecForTarget(targetRef) {
  * @returns {'release'|'main'}
  */
 function resolveChannel(argv, env) {
-  const idx = argv.indexOf('--channel');
-  const requested = idx !== -1 ? argv[idx + 1] : env.CAREER_OPS_UPDATE_CHANNEL;
-  if (requested === undefined || requested === 'release') return 'release';
+  const fromFlag = argvFlagValue(argv, '--channel');
+  const requested = fromFlag !== undefined ? fromFlag : env.CAREER_OPS_UPDATE_CHANNEL;
+  if (requested === undefined || requested === null || requested === 'release') return 'release';
   if (requested === 'main') return 'main';
   throw new Error(`Unknown --channel '${requested}'. Supported channels: release (default), main.`);
 }
@@ -3573,6 +4581,74 @@ export const RELEASE_TAG_RE = new RegExp(`^${RELEASE_TAG_PREFIX}(\\d+\\.\\d+\\.\
 export function releaseTagVersion(tagName) {
   const match = String(tagName || '').trim().match(RELEASE_TAG_RE);
   return match ? match[1] : '';
+}
+
+/**
+ * The highest career-ops release named in raw `git ls-remote --tags` output,
+ * or '' when there is none. Each tag goes through releaseTagVersion(), so the
+ * git fallback and the releases API agree on what counts as a release: the
+ * sibling `web-v*` component, historical bare tags and malformed
+ * `career-ops-v…` tags are all ignored. Peeled `^{}` refs collapse onto their
+ * tag; a stray \r from a CRLF-translating wrapper is stripped before matching.
+ *
+ * @param {string} lsRemoteOutput
+ * @returns {string}
+ */
+export function highestReleaseTag(lsRemoteOutput) {
+  let best = '';
+  for (const line of String(lsRemoteOutput || '').split('\n')) {
+    const tag = (line.split('\t')[1] || '')
+      .replace(/\r$/, '')
+      .replace(/^refs\/tags\//, '')
+      .replace(/\^\{\}$/, '');
+    const version = releaseTagVersion(tag);
+    if (version && (!best || compareVersions(version, best) > 0)) best = version;
+  }
+  return best;
+}
+
+/**
+ * The latest career-ops release as seen over git, the transport apply() uses
+ * on `--channel main`. Consulted by checkMainChannel() only when both curl
+ * sources failed: curl failing is not proof of being offline — curl may be
+ * missing from PATH, the proxy may be configured only in git config
+ * (http.proxy), or raw.githubusercontent.com / api.github.com may be filtered
+ * while github.com is reachable. In all of those, apply would succeed, so
+ * check must not report "offline".
+ *
+ * Returns { ok: true, version } when upstream answered (version is '' when it
+ * carries no release tag) and { ok: false, detail } when git failed too.
+ * Never throws.
+ *
+ * @param {string} [repoUrl] - fixture injection only (a deterministic failing
+ *   remote); the production caller always uses CANONICAL_REPO.
+ * @returns {{ok: true, version: string} | {ok: false, detail: string}}
+ */
+export function gitRemoteVersion(repoUrl = CANONICAL_REPO) {
+  try {
+    // Direct execFileSync rather than gitQuiet: this probe runs at session
+    // start, so it takes the check's tight budget, not the general git one.
+    // GIT_TERMINAL_PROMPT=0 suppresses terminal credential prompts, but on
+    // Windows Git Credential Manager pops a GUI dialog that flag does not
+    // cover — `-c credential.helper=` disables helpers entirely (safe: an
+    // anonymous read of a public repo) and GCM_INTERACTIVE=never covers
+    // gitconfigs that force GCM some other way.
+    const out = execFileSync('git', ['-c', 'credential.helper=', 'ls-remote', '--tags', repoUrl], {
+      cwd: ROOT,
+      encoding: 'utf-8',
+      timeout: CHECK_GIT_PROBE_TIMEOUT_MS,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+    });
+    return { ok: true, version: highestReleaseTag(out) };
+  } catch (error) {
+    // Keep the reason. A non-zero git exit sets error.status, not error.code,
+    // and leaves the diagnosis ("fatal: unable to access …") in stderr; the
+    // message is only the "Command failed: git …" tautology. error.code covers
+    // spawn-level failures with empty stderr (ENOENT, ETIMEDOUT).
+    const stderrLine = String(error.stderr || '').trim().split('\n')[0].replace(/\r$/, '');
+    return { ok: false, detail: stderrLine || error.code || String(error.message || error).split('\n')[0] };
+  }
 }
 
 /**
@@ -3741,14 +4817,19 @@ function readDismissMarker() {
  *
  * @param {typeof curlGet} runCurlGet
  * @returns {Promise<{status: 'ok', tagName: string, version: string, publishedAt: string, changelog: string}
- *   | {status: 'offline'|'no-remote-version', tag?: string}>}
+ *   | {status: 'offline'|'no-remote-version', tag?: string, detail?: string}>}
  */
 async function latestRelease(runCurlGet) {
+  let detail = '';
   const releaseRaw = await runCurlGet(RELEASES_API, [
     '--header', 'Accept: application/vnd.github.v3+json',
     '--header', 'User-Agent: career-ops-update-checker',
-  ]);
-  if (releaseRaw === null) return { status: 'offline' };
+  ], (reason) => { detail = reason; });
+  // No git fallback here, unlike checkMainChannel(): on this channel apply()
+  // resolves its target through the same releases API (resolveTargetRef) and
+  // refuses when it cannot, so a version found over git would offer an update
+  // that apply then declines. The reason still travels, so "offline" says why.
+  if (releaseRaw === null) return { status: 'offline', ...(detail ? { detail: `curl releases: ${detail}` } : {}) };
   let release = null;
   try { release = JSON.parse(releaseRaw); } catch { /* unparseable body */ }
   const tagName = String(release?.tag_name || '').trim();
@@ -3777,17 +4858,17 @@ async function latestRelease(runCurlGet) {
  *
  * @param {string[]} argv
  * @param {NodeJS.ProcessEnv} env
- * @param {{curlGet?: typeof curlGet, localVersion?: () => string, readMarker?: () => (string|null)}} [ctx] - test seams.
+ * @param {{curlGet?: typeof curlGet, gitRemoteVersion?: typeof gitRemoteVersion, localVersion?: () => string, readMarker?: () => (string|null)}} [ctx] - test seams.
  */
 export async function checkStatus(argv, env, ctx = {}) {
   const runCurlGet = ctx.curlGet || curlGet;
   const local = (ctx.localVersion || localVersion)();
   const localSha = (ctx.localShortSha || localShortSha)();
   const marker = argv.includes('--force') ? null : parseDismissMarker((ctx.readMarker || readDismissMarker)());
-  if (resolveChannel(argv, env) === 'main') return checkMainChannel(local, marker, runCurlGet, localSha);
+  if (resolveChannel(argv, env) === 'main') return checkMainChannel(local, marker, runCurlGet, localSha, ctx.gitRemoteVersion || gitRemoteVersion);
 
   const latest = await latestRelease(runCurlGet);
-  if (latest.status !== 'ok') return { status: latest.status, local, ...(localSha ? { local_sha: localSha } : {}), ...(latest.tag ? { tag: latest.tag } : {}) };
+  if (latest.status !== 'ok') return { status: latest.status, local, ...(localSha ? { local_sha: localSha } : {}), ...(latest.tag ? { tag: latest.tag } : {}), ...(latest.detail ? { detail: latest.detail } : {}) };
   const remote = latest.version;
   if (compareVersions(local, remote) >= 0) return { status: 'up-to-date', local, remote, ...(localSha ? { local_sha: localSha } : {}) };
   if (dismissalCovers(marker, remote, latest.publishedAt)) return { status: 'dismissed', local, remote, ...(localSha ? { local_sha: localSha } : {}) };
@@ -3795,34 +4876,40 @@ export async function checkStatus(argv, env, ctx = {}) {
 }
 
 /**
- * check() for `--channel main`: the pre-#3845 logic, unchanged apart from
- * returning its answer and honouring a per-release dismissal.
+ * check() for `--channel main`: the pre-#3845 logic, apart from returning its
+ * answer, honouring a per-release dismissal, and asking git (the transport
+ * apply() uses on this channel) before reporting "offline".
+ *
+ * @param {(() => ReturnType<typeof gitRemoteVersion>)} runGitProbe - gitRemoteVersion, or a test double.
  */
-async function checkMainChannel(local, marker, runCurlGet, localSha) {
+async function checkMainChannel(local, marker, runCurlGet, localSha, runGitProbe) {
   let remote = '';
   let releaseVersion = '';
   let changelog = '';
   let localCommit = '';
-  let remoteCommit = '';
+  const failed = { version: 'failed', releases: 'failed' };
 
   // Use curl instead of fetch() so the check works inside the Claude Code
   // sandbox (see curlGet() above for rationale).  Two sources are tried;
-  // both failing is the only true-offline signal.
-  const [rawVersion, releaseRaw] = await Promise.all([
-    runCurlGet(RAW_VERSION_URL),
+  // both failing sends the check to the git fallback below.
+  //
+  // VERSION is release metadata, not a complete description of the system
+  // tree. Compare the installed commit with main as well, so same-version
+  // manifest/file drift is visible (#2630). A failed commit lookup in a git
+  // checkout reports update-available (reason main-commit-unresolved), never
+  // up-to-date (#7095): the user asked for main, and an unknown main commit is
+  // not proof the install matches it. The main-ref lookup runs alongside the
+  // version sources, not after them: sequentially, a black-holed network paid
+  // the curl budget twice before the git fallback even started.
+  const [rawVersion, releaseRaw, remoteCommit] = await Promise.all([
+    runCurlGet(RAW_VERSION_URL, [], (reason) => { failed.version = reason; }),
     runCurlGet(RELEASES_API, [
       '--header', 'Accept: application/vnd.github.v3+json',
       '--header', 'User-Agent: career-ops-update-checker',
-    ]),
+    ], (reason) => { failed.releases = reason; }),
+    upstreamRefCommit('refs/heads/main', runCurlGet),
   ]);
-
-  // VERSION is release metadata, not a complete description of the system
-  // tree. Compare the installed commit with main as well, so same-version
-  // manifest/file drift is visible (#2630). A failed commit lookup is
-  // deliberately conservative: version checks still work offline/behind a
-  // restricted git transport.
   try { localCommit = gitQuiet('rev-parse', 'HEAD'); } catch { /* no git checkout */ }
-  remoteCommit = await upstreamRefCommit('refs/heads/main', runCurlGet);
 
   if (rawVersion !== null) {
     try {
@@ -3838,21 +4925,49 @@ async function checkMainChannel(local, marker, runCurlGet, localSha) {
     try {
       const release = JSON.parse(releaseRaw);
       changelog = release.body || '';
-      const rawTag = String(release.tag_name || '').trim();
-      const match = rawTag.match(SEMVER_RE);
-      releaseVersion = match ? match[1] : '';
+      // Only a career-ops release counts, the same test apply() and the release
+      // channel's latestRelease() use. SEMVER_RE alone takes any `-v<semver>`
+      // tag, so a sibling `web-v2.0.0` release read as career-ops 2.0.0 (#7329).
+      releaseVersion = releaseTagVersion(release.tag_name);
     } catch {
       // Unparseable body; treat as no release source
     }
   }
 
   if (!remote && !releaseVersion) {
-    // Both curl calls returned null → genuine network failure.
-    // If one returned non-null but unparseable, remote/releaseVersion are
-    // empty strings, which still reaches the offline branch — that's the
-    // right conservative behaviour (no version = can't determine status).
+    // If one call answered but was unparseable, remote/releaseVersion are
+    // empty strings and this is no-remote-version — the conservative answer
+    // (no version = can't determine status), and no reason to probe further.
+    // Both calls failing is a curl-level failure, not yet proof of being
+    // offline: apply() on this channel fetches over git, so ask git before
+    // saying "offline" to a machine whose apply would succeed.
     const bothNetworkFailed = rawVersion === null && releaseRaw === null;
-    return { status: bothNetworkFailed ? 'offline' : 'no-remote-version', local, ...(localSha ? { local_sha: localSha } : {}) };
+    let gitProbe = null;
+    if (bothNetworkFailed) {
+      // Progress goes to stderr: stdout carries the single JSON line the
+      // agent parses, and a silent multi-second retry looks like a hang.
+      // writeSync, not console.error: on Windows, stderr writes to a pipe are
+      // async, and the execFileSync probe blocks the event loop — a queued
+      // console.error would flush only AFTER the wait it announces.
+      writeSync(
+        process.stderr.fd,
+        `career-ops update check: GitHub unreachable over curl (VERSION: ${failed.version}; ` +
+        `releases: ${failed.releases}) — retrying over git, ≤${CHECK_GIT_PROBE_TIMEOUT_MS / 1000}s…\n`,
+      );
+      gitProbe = runGitProbe();
+      if (gitProbe.ok) remote = gitProbe.version;
+    }
+    if (!remote) {
+      // git failed too → offline. git reached upstream but found no release
+      // tag → the network is fine, the version is what's missing.
+      const gitFailed = gitProbe !== null && !gitProbe.ok;
+      const result = { status: gitFailed ? 'offline' : 'no-remote-version', local, ...(localSha ? { local_sha: localSha } : {}) };
+      if (bothNetworkFailed) {
+        result.detail = `curl VERSION: ${failed.version}; curl releases: ${failed.releases}; ` +
+          (gitFailed ? `git ls-remote also failed: ${gitProbe.detail}` : 'git ls-remote reachable but returned no career-ops release tags');
+      }
+      return result;
+    }
   }
 
   // Use the higher version between VERSION file and GitHub Release
@@ -3887,8 +5002,10 @@ async function checkMainChannel(local, marker, runCurlGet, localSha) {
       // for why (#3149, second cause: permanent false drift on a
       // core.symlinks=false install).
       const { SKILL_ENTRYPOINTS } = await import('./scaffolder/bin/skill-entrypoints.mjs');
+      // Without the local manifest there is no pathspec to scope the diff, and
+      // the throw lands in the catch below: drift, the conservative answer.
       systemTreeDrift = systemTreeDiffers(
-        driftPathspecExcludingSkillEntrypoints(SYSTEM_PATHS, SKILL_ENTRYPOINTS),
+        driftPathspecExcludingSkillEntrypoints(requireLocalSystemPaths('The drift check'), SKILL_ENTRYPOINTS),
         'FETCH_HEAD',
       );
     } catch {
@@ -3896,7 +5013,14 @@ async function checkMainChannel(local, marker, runCurlGet, localSha) {
     }
   }
 
-  if (compareVersions(local, remote) >= 0 && !systemTreeDrift) {
+  // In a git checkout, a failed main-ref lookup (rate limit, filtered API host)
+  // leaves drift unknown (#7095). Saying up-to-date would end the update flow
+  // before the main preview the user asked for, so report the conservative
+  // answer instead. With no checkout (localCommit empty) there is no drift
+  // check to run, and the version comparison alone decides, as before.
+  const mainCommitUnresolved = Boolean(localCommit) && !remoteCommit;
+
+  if (compareVersions(local, remote) >= 0 && !systemTreeDrift && !mainCommitUnresolved) {
     return { status: 'up-to-date', local, remote, local_commit: localCommit || undefined, ...(localSha ? { local_sha: localSha } : {}), remote_commit: remoteCommit || undefined };
   }
 
@@ -3909,7 +5033,9 @@ async function checkMainChannel(local, marker, runCurlGet, localSha) {
     status: 'update-available',
     local,
     remote,
-    reason: systemTreeDrift ? 'system-files-changed' : 'version-changed',
+    reason: systemTreeDrift
+      ? 'system-files-changed'
+      : (compareVersions(local, remote) < 0 ? 'version-changed' : 'main-commit-unresolved'),
     local_commit: localCommit || undefined,
     ...(localSha ? { local_sha: localSha } : {}),
     remote_commit: remoteCommit || undefined,
@@ -3927,6 +5053,23 @@ async function check() {
   const foreignToplevel = gitToplevelMismatch();
   if (foreignToplevel) {
     console.log(JSON.stringify({ status: 'not-a-git-toplevel', local: localVersion(), toplevel: foreignToplevel }));
+    return;
+  }
+  // No repository at all: apply() cannot install anything here, so reporting
+  // update-available would only lead the agent to offer an update that fails.
+  if (outsideGitCheckout()) {
+    console.log(JSON.stringify({ status: 'not-a-git-checkout', local: localVersion() }));
+    return;
+  }
+  // A checkout git cannot read: git missing, or refusing the directory (a
+  // container running git as a user other than the checkout's owner gets
+  // "detected dubious ownership"). Both channels would answer without the
+  // local commit, up-to-date included, while apply() fails here.
+  try {
+    gitQuiet('rev-parse', 'HEAD');
+  } catch (err) {
+    const detail = String(err.stderr || '').trim().split(/\r?\n/)[0] || err.message;
+    console.log(JSON.stringify({ status: 'checkout-unreadable', local: localVersion(), detail }));
     return;
   }
 
@@ -4109,6 +5252,231 @@ export function reconcileGitignore(localText, upstreamText) {
   return { text: `${localText}${separator}${body}${eol}`, added };
 }
 
+// ── BRANCH SAFETY (#3846) ───────────────────────────────────────
+
+// Separate from --force, which permits overwriting locally edited system files.
+export const COMMIT_ON_BRANCH_FLAG = '--commit-on-branch';
+
+export function commitOnBranchOptIn(argv = process.argv, env = process.env) {
+  return argv.includes(COMMIT_ON_BRANCH_FLAG) ||
+    env.CAREER_OPS_UPDATE_COMMIT_ON_BRANCH === '1';
+}
+
+/** Checked-out branch, or null for detached HEAD / unavailable git. */
+export function currentBranchIn(root = ROOT) {
+  try {
+    return gitQuietIn(root, 'symbolic-ref', '--quiet', '--short', 'HEAD') || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve origin/HEAD, falling back to a local main/master. Return null when
+ * unknown so the caller retains the existing commit behavior.
+ */
+export function defaultBranchIn(root = ROOT) {
+  try {
+    const ref = gitQuietIn(root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD');
+    if (ref.startsWith('origin/') && ref.length > 'origin/'.length) {
+      return ref.slice('origin/'.length);
+    }
+  } catch {
+    // No origin/HEAD (never set, pruned, or no remote). Fall through.
+  }
+  for (const name of ['main', 'master']) {
+    try {
+      gitQuietIn(root, 'show-ref', '--verify', '--quiet', `refs/heads/${name}`);
+      return name;
+    } catch {
+      // Not this one.
+    }
+  }
+  return null;
+}
+
+/**
+ * Withhold only on a known non-default branch without opt-in (#3846).
+ * Default-branch and uncertain cases retain the existing commit behavior.
+ *
+ * @param {{currentBranch: string|null, defaultBranch: string|null, optIn?: boolean}} params
+ * @returns {{commit: boolean, reason: string}} Decision and why.
+ */
+export function updateCommitBranchDecision({ currentBranch, defaultBranch, optIn = false }) {
+  if (optIn) return { commit: true, reason: 'opt-in' };
+  if (!currentBranch) return { commit: true, reason: 'detached-head' };
+  if (!defaultBranch) return { commit: true, reason: 'unknown-default-branch' };
+  if (currentBranch === defaultBranch) return { commit: true, reason: 'on-default-branch' };
+  return { commit: false, reason: 'non-default-branch' };
+}
+
+/**
+ * Shared entry point for apply() and tests using real repositories.
+ *
+ * @param {string} [root=ROOT] - Repository to read.
+ * @param {{optIn?: boolean, updatePaths?: string[]}} [options] - Optional concrete update paths restrict withholding to pending changes.
+ * @returns {{commit: boolean, reason: string, currentBranch: string|null, defaultBranch: string|null}}
+ */
+export function resolveUpdateCommitBranch(root = ROOT, options = {}) {
+  const optIn = options.optIn ?? commitOnBranchOptIn();
+  const currentBranch = currentBranchIn(root);
+  const defaultBranch = defaultBranchIn(root);
+  const decision = {
+    ...updateCommitBranchDecision({ currentBranch, defaultBranch, optIn }),
+    currentBranch,
+    defaultBranch,
+  };
+  if (!decision.commit && options.updatePaths) {
+    const staged = new Set(gitRawIn(root, 'diff', '--cached', '--name-only', '-z').split('\0'));
+    if (!options.updatePaths.some(path => staged.has(path))) {
+      // Nothing to commit for this update; leave unrelated staged work alone.
+      return { ...decision, commit: false, reason: 'no-staged-update' };
+    }
+  }
+  return decision;
+}
+
+/**
+ * Quote POSIX shell arguments: valid Git branch names can contain shell syntax.
+ * Leave plain tokens bare for readability.
+ */
+export function shellQuoteArg(value) {
+  const text = String(value);
+  if (/^[A-Za-z0-9._@+/-]+$/.test(text)) return text;
+  return `'${text.replace(/'/g, "'\\''")}'`;
+}
+
+/**
+ * Format recovery using the selected commit form. Pathspec commits can lose
+ * staged mode bits with core.fileMode=false, so do not substitute for index form.
+ *
+ * @param {string} version - Target version for the commit message.
+ * @param {boolean} usedIndexCommit - Whether the index form is safe here.
+ * @param {string[]} expandedPathsToStage - Concrete staged file list.
+ * @param {{git?: Function, root?: string, pathspecFile?: string}} [ctx] - Reuse a failed commit's file, or configure the shared writer.
+ * @returns {string} A runnable git command.
+ */
+export function updateCommitCommand(version, usedIndexCommit, expandedPathsToStage, ctx = {}) {
+  const message = `chore: auto-update system files to v${version}`;
+  if (usedIndexCommit) return `git commit -m "${message}"`;
+  // --literal-pathspecs is a GLOBAL git option (commitPathspecs passes it the
+  // same way): ahead of the subcommand, so an expanded filename holding
+  // brackets can never glob-match a different tracked file. Behind `commit`
+  // the flag does not exist and the command fails outright.
+  const literal = 'git --literal-pathspecs commit';
+  // Reuse the scoped commit's file on failure. Withheld commits need their own
+  // file, written by the same helper: large updates exceed Windows argv limits.
+  let pathspecArgs;
+  try {
+    const file = ctx.pathspecFile ?? writePathspecFile(expandedPathsToStage, ctx);
+    pathspecArgs = `"--pathspec-from-file=${file}" --pathspec-file-nul`;
+  } catch {
+    // Match main's recovery fallback if the git directory is not writable.
+    pathspecArgs = `-- ${expandedPathsToStage.map(p => `'${p.replace(/'/g, "'\\''")}'`).join(' ')}`;
+  }
+  return `${literal} -m "${message}" ${pathspecArgs}`;
+}
+
+/**
+ * Best-effort snapshot of the index, parented to HEAD, for next-run attribution.
+ * Ref-write failure must not turn an applied update into a reported failure.
+ *
+ * @param {string} version - Target version, for the recorded commit's message.
+ * @param {object} [ctx] - Git runner override and preservedPaths excluded from update attribution.
+ */
+export function recordStagedUpdate(version, ctx = {}) {
+  // Suppress stderr from non-fatal bookkeeping failures.
+  const runGit = ctx.git || gitQuiet;
+  try {
+    const tree = runGit('write-tree');
+    const commit = runGit(
+      // commit-tree needs an identity even on fresh installs; this is a
+      // synthetic snapshot, not a user-authored commit.
+      '-c', 'user.name=career-ops updater',
+      '-c', 'user.email=updater@career-ops.invalid',
+      'commit-tree', tree, '-p', runGit('rev-parse', 'HEAD'),
+      '-m', `career-ops staged update to v${version} (uncommitted)`,
+      // The snapshot includes the whole index, including preserved user work.
+      // Record its exclusions so it cannot claim those paths as delivered.
+      '-m', `Career-Ops-Preserved: ${JSON.stringify(ctx.preservedPaths || [])}`,
+    );
+    runGit('update-ref', STAGED_UPDATE_REF, commit);
+  } catch {
+    // Non-fatal, see above.
+  }
+}
+
+/** Clear the pending snapshot after commit or rollback; best-effort. */
+export function clearStagedUpdate(ctx = {}) {
+  const runGit = ctx.git || git;
+  try {
+    (ctx.git || gitQuiet)('rev-parse', '--verify', '--quiet', `${STAGED_UPDATE_REF}^{commit}`);
+  } catch {
+    return; // Nothing recorded.
+  }
+  try {
+    runGit('update-ref', '-d', STAGED_UPDATE_REF);
+  } catch {
+    // Non-fatal, see above.
+  }
+}
+
+/**
+ * Explain the staged state and offer keep / move / rollback commands (#3846).
+ * apply() has already created the backup used by rollback.
+ *
+ * @param {object} params
+ * @param {string} params.currentBranch
+ * @param {string} params.defaultBranch
+ * @param {string} params.version
+ * @param {string} params.commitCommand - From updateCommitCommand().
+ * @param {string[]} [params.unrelatedStaged] - Paths from stagedPathsOutside().
+ * @param {string[]} [params.unrelatedUnstaged] - Unstaged tracked paths outside the update.
+ * @returns {string} Multi-line notice.
+ */
+export function skippedBranchCommitNotice({
+  currentBranch, defaultBranch, version, commitCommand, unrelatedStaged = [], unrelatedUnstaged = [],
+}) {
+  const branch = shellQuoteArg(defaultBranch);
+  const stashMessage = shellQuoteArg(`career-ops v${version}`);
+  const ownWorkMessage = shellQuoteArg('my work');
+  const ownWorkPaths = [...new Set([...unrelatedStaged, ...unrelatedUnstaged])];
+  return [
+    '',
+    `Update applied but NOT committed: you are on '${currentBranch}', not '${defaultBranch}'.`,
+    'The refreshed system files are staged in your working tree. Committing them here',
+    'would put a full system snapshot on your branch, which is how a small pull request',
+    'turns into an unreviewable one (#3846).',
+    '',
+    'Pick one:',
+    '  1. Keep the update on this branch:',
+    `       ${commitCommand}`,
+    `  2. Move it to '${defaultBranch}' (git 2.35+ for --staged):`,
+    `       git stash push --staged -m ${stashMessage}`,
+    `       git switch ${branch} && git stash pop --index && ${commitCommand}`,
+    // --staged takes the whole index and leaves unstaged work behind. Isolate
+    // unrelated work by path before switching; unstaging alone is insufficient.
+    // Quote every path and keep the full list so the printed command is runnable.
+    ...(unrelatedStaged.length > 0 ? [
+      `       NOTE: ${unrelatedStaged.length === 1 ? 'one other path is' : `${unrelatedStaged.length} other paths are`} staged besides this update. \`stash push --staged\``,
+      '       takes the whole index, so option 2 would move them too. Take them out of',
+      '       the index first, scoped to their own paths — unstaging is not enough:',
+    ] : []),
+    ...(unrelatedUnstaged.length > 0 ? [
+      '       NOTE: unrelated unstaged changes remain in the working tree after',
+      '       `stash push --staged`. Stash or commit them before switching branches.',
+    ] : []),
+    ...(ownWorkPaths.length > 0 ? [
+      `         git stash push -m ${ownWorkMessage} -- ${ownWorkPaths.map(shellQuoteArg).join(' ')}`,
+    ] : []),
+    '  3. Undo the update entirely:',
+    '       node update-system.mjs rollback',
+    '',
+    `Always want it committed here? Re-run with ${COMMIT_ON_BRANCH_FLAG}, or set`,
+    'CAREER_OPS_UPDATE_COMMIT_ON_BRANCH=1.',
+  ].join('\n');
+}
+
 // ── APPLY ───────────────────────────────────────────────────────
 
 /**
@@ -4152,9 +5520,16 @@ async function apply() {
   const isReexec = authenticatedReexec || legacyReexec;
   const updateForce = process.argv.includes('--force') ||
     (isReexec && process.env.CAREER_OPS_UPDATE_FORCE === '1');
+  const commitOnBranch = commitOnBranchOptIn();
   const updateConfirmed = process.argv.includes('--confirm') ||
     (isReexec && (process.env.CAREER_OPS_UPDATE_CONFIRM === '1' || legacyReexec));
-  const initialStatusPaths = new Set(gitStatusEntries().map(entry => entry.path));
+  const initialStatusEntries = gitStatusEntries();
+  const initialStatusPaths = new Set(initialStatusEntries.map(entry => entry.path));
+  // The pre-update index entry for every staged path, so a failed update can
+  // put the index back exactly: a staged edit stays staged, an unstaged one
+  // returns to HEAD's entry, and neither inherits the blob a checkout staged
+  // over it.
+  const initialIndexState = capturePreUpdateIndex(initialStatusEntries);
   // Backups created by this apply run are expected updater output, not user
   // files the checkout modified. Record only successful copies so an unrelated
   // pre-existing .bak can never receive this exemption.
@@ -4190,20 +5565,14 @@ async function apply() {
   const olderTarget = newerThanTarget(local, targetRef);
   if (olderTarget) {
     console.log(`Installed v${local} is newer than the latest release v${olderTarget}. Nothing to install.`);
-    console.log('To follow every merge on main instead: node update-system.mjs apply --channel main --confirm');
+    console.log('To install the latest commit on main instead (one-off; checks keep following releases): node update-system.mjs apply --channel main --confirm');
     return;
   }
 
-  // Check for lock
-  const lockFile = join(ROOT, '.update-lock');
-  if (existsSync(lockFile) && !isReexec) {
+  // Claim the lock atomically: two concurrent applies must not both win.
+  if (!isReexec && !claimUpdateLock(ROOT)) {
     console.error('Update already in progress (.update-lock exists). If stuck, delete it manually.');
     process.exit(1);
-  }
-
-  // Create lock
-  if (!isReexec) {
-    writeFileSync(lockFile, new Date().toISOString());
   }
 
   try {
@@ -4307,6 +5676,8 @@ async function apply() {
     if (!inheritedTarget) {
       const identity = targetIdentityRefusal(targetCommit, authoritativeCommit, targetRefspec);
       if (identity) throw new Error(refusalMessage(targetCommit, identity, isReexec));
+      const moved = expectedShaRefusal(targetCommit, argvFlagValue(process.argv, '--expect-sha'));
+      if (moved) throw new Error(refusalMessage(targetCommit, moved, isReexec));
       if (!authoritativeCommit) {
         console.error(`Note: could not reach the GitHub ref API, so the target could not be cross-checked against upstream ${targetRefspec}.`);
         console.error(`It is still the commit this run fetched from ${CANONICAL_REPO} ${targetRefspec}.`);
@@ -4329,18 +5700,39 @@ async function apply() {
     // The fetched manifest is trusted updater code, but its paths still reach
     // git. Validate their canonical form before even the self-bootstrap
     // checkout, and fail closed when the target updater or its manifest is
-    // missing/corrupt. Whether an entry names the user layer is not decided
-    // here: rejectUserLayerPaths refuses those entry by entry (3a), so one bad
-    // entry cannot block every install.
-    const manifestUserPaths = effectiveUserPaths();
-    let remoteUpdaterSource;
+    // missing/corrupt. Once effectiveUserPaths() is available below, the same
+    // lists are validated against it too, and the outcomes differ by kind:
+    // a malformed (non-canonical) entry aborts before the self-bootstrap, a
+    // user-layer entry in the target updater's re-exec import closure is fatal
+    // because a refused import cannot be skipped, and an ordinary user-layer
+    // manifest entry is refused per entry, out loud, before any system
+    // checkout, with the rest of the update completing (#3782).
     try {
-      remoteUpdaterSource = git('show', `${targetCommit}:update-system.mjs`);
+      git('show', `${targetCommit}:update-system.mjs`);
     } catch (err) {
       throw new Error(`Target updater is unreadable; refusing to update (${err.message})`);
     }
-    let remoteSystemPaths = extractArrayFromSource(remoteUpdaterSource, 'SYSTEM_PATHS');
-    remoteSystemPaths = assertCanonicalManifestPaths(remoteSystemPaths, 'Target SYSTEM_PATHS');
+    // lib/update-manifest.mjs when the target has it (#5554), its updater otherwise.
+    let remoteSystemPaths;
+    let remoteManifestFile;
+    try {
+      ({ file: remoteManifestFile, paths: remoteSystemPaths } = manifestSystemPathsAt(targetCommit));
+    } catch (err) {
+      throw new Error(`Target manifest is unreadable; refusing to update (${err.message})`);
+    }
+    remoteSystemPaths = assertCanonicalManifestPaths(remoteSystemPaths, `Target SYSTEM_PATHS (${remoteManifestFile})`);
+    // Before effectiveUserPaths(): its LOCAL_PATHS_FILE collision check reads
+    // the local list, which must not be empty on the first upgrade to this layout.
+    adoptTargetManifest(remoteSystemPaths);
+    const manifestUserPaths = effectiveUserPaths();
+    // A target manifest entry naming the user layer (cv.md, data/, .env) is a
+    // manifest error, but refusing it must not abort the update (#3782): the
+    // merged-list refusal below drops the entry out loud before any checkout,
+    // so one bad entry never bricks every install's updates. The re-exec
+    // import closure below stays fatal - a refused import cannot be skipped
+    // without breaking the target updater. MANIFEST_USER_PATH_OVERLAPS keeps
+    // the byte-exact system scaffolds (.gitkeep keepers, dir READMEs) inside
+    // user directories allowed through the refusal's overlap rules.
     const validatedManifestPaths = assertCanonicalManifestPaths(
       mergePathLists(SYSTEM_PATHS, remoteSystemPaths, BOOTSTRAP_PATHS),
       'Merged updater manifest',
@@ -4348,6 +5740,13 @@ async function apply() {
 
     if (!isReexec) {
       const timeout = reexecTimeoutMs();
+      // The .bak copies of updater files this install had edited, for the catch:
+      // restoring from HEAD alone would leave those edits only in the .bak.
+      const bootstrapBackups = [];
+      // What this process checked out for the child, declared outside the try so
+      // the catch can put it back: a child that fails would otherwise leave the
+      // target's updater files in place over the old system files.
+      let checkedOutForReexec = [];
       try {
         // The re-exec runs the TARGET updater, so every local module it imports
         // at load time must exist first. Resolve the fetched update-system.mjs's
@@ -4383,6 +5782,8 @@ async function apply() {
             + 'Your files were NOT touched. Please report this — it is a manifest error.',
           );
         }
+        // Same boundary for the self-bootstrap checkout the parent runs first.
+        refreshPreUpdateSnapshot(initialStatusPaths, initialIndexState);
         const bootstrapAtRisk = locallyModifiedSystemFiles(reexecFiles, targetCommit);
         if (bootstrapAtRisk.length > 0) {
           console.log('');
@@ -4392,11 +5793,13 @@ async function apply() {
               console.log(`  ${result.file}  (could not write ${result.backup}: ${result.error})`);
             } else {
               console.log(`  ${result.file}  (local copy saved: ${result.backup})`);
+              bootstrapBackups.push(result);
             }
           }
           console.log('Self-bootstrap must load the upstream versions; the local versions remain in the backups above.');
           console.log('');
         }
+        checkedOutForReexec = reexecFiles;
         git('--literal-pathspecs', 'checkout', targetCommit, '--', ...reexecFiles);
         const marker = createReexecMarker();
         execFileSync(process.execPath, [
@@ -4404,12 +5807,15 @@ async function apply() {
           'apply',
           '--confirm',
           ...(updateForce ? ['--force'] : []),
+          // Forward opt-in to the committing child; the env twin covers older targets.
+          ...(commitOnBranch ? [COMMIT_ON_BRANCH_FLAG] : []),
         ], {
           cwd: ROOT,
           stdio: 'inherit',
           timeout,
           env: {
             ...process.env,
+            ...await reexecProfileEnv(),
             CAREER_OPS_UPDATE_REEXEC_MARKER: marker.path,
             CAREER_OPS_UPDATE_REEXEC_TOKEN: marker.token,
             // Compatibility for target updaters before the authenticated
@@ -4421,6 +5827,7 @@ async function apply() {
             // not whatever its own fetch of targetRef happens to resolve.
             CAREER_OPS_UPDATE_TARGET_SHA: targetCommit,
             ...(updateForce ? { CAREER_OPS_UPDATE_FORCE: '1' } : {}),
+            ...(commitOnBranch ? { CAREER_OPS_UPDATE_COMMIT_ON_BRANCH: '1' } : {}),
             // Keep the legacy confirmation channel for older target updaters;
             // this process still requires the authenticated marker above.
             CAREER_OPS_UPDATE_CONFIRM: '1',
@@ -4428,11 +5835,36 @@ async function apply() {
         });
         return;
       } catch (err) {
-        if (isTimeoutLikeError(err)) {
-          console.error(`Updater self-reexec timed out after ${timeoutSeconds(timeout)}s.`);
-          throw err;
+        // The child committed the update and already said what is left to do.
+        // Restoring "the updater files loaded to run the new version" now would
+        // copy the pre-update versions over the committed ones.
+        if (err?.status === UPDATE_APPLIED_INSTALL_FAILED_EXIT) {
+          process.exitCode = UPDATE_APPLIED_INSTALL_FAILED_EXIT;
+          return;
         }
-        console.error(`Updater self-reexec failed: ${err.message}`);
+        const timedOut = isTimeoutLikeError(err);
+        if (timedOut) {
+          console.error(`Updater self-reexec timed out after ${timeoutSeconds(timeout)}s.`);
+        } else {
+          console.error(`Updater self-reexec failed: ${err.message}`);
+        }
+        // The child restores what it checked out itself; the files it was
+        // loaded from are this process's to put back.
+        // Pre-update-dirty updater files are excluded from the HEAD reset: a
+        // genuine local edit has a .bak that restoreBootstrapBackups() puts
+        // back, and an edit whose content already matched the target was no
+        // edit the checkout changed — resetting it to HEAD would lose it.
+        restoreAfterFailedUpdate(checkedOutForReexec, initialStatusPaths, { what: 'updater file(s) loaded to run the new version', exclude: [...initialStatusPaths] });
+        restoreBootstrapBackups(bootstrapBackups);
+        // restoreBootstrapBackups() returns the worktree bytes; the index can
+        // still hold the blob the bootstrap checkout staged over a pre-update
+        // edit. Put the pre-update index entries back too.
+        restoreWrittenDirtyState(checkedOutForReexec, { initialStatusPaths, initialIndexState });
+        if (timedOut) {
+          // A killed child may have stopped between two checkouts without
+          // restoring anything of its own.
+          console.error('Run `node update-system.mjs rollback` to return every system file to the version before this update.');
+        }
         throw err;
       }
     }
@@ -4442,11 +5874,11 @@ async function apply() {
     const updated = [];
 
     // 3a. Keep bootstrap paths as a fallback for very old targets, but the
-    // target updater's SYSTEM_PATHS is now the source of truth for new files.
+    // target's SYSTEM_PATHS is now the source of truth for new files.
     // Being the source of truth stops at the user layer. The filter runs over the
     // MERGED list, not just remoteSystemPaths: by the time this code executes it is
     // itself the fetched updater (apply() self-bootstraps and re-execs, step 2), so
-    // the local SYSTEM_PATHS constant above is upstream's list too. Filtering only
+    // the local SYSTEM_PATHS is upstream's list too. Filtering only
     // the remote half would leave the identical entry to walk in through the "local"
     // one. Refuse loudly rather than aborting — one bad manifest entry must not
     // brick every install's updates, but staying silent is what would keep the
@@ -4458,12 +5890,13 @@ async function apply() {
     // quotes a non-ASCII name, and both probes key on exact membership and
     // prefix. A quoted name would read as untracked, so a tracked system doc
     // inside a user directory would be refused instead of updated.
+    const upstreamTreeOutput = git('ls-tree', '-r', '--name-only', '-z', targetCommit);
     const { kept: updatePaths, refused } = rejectUserLayerPaths(
       mergePathLists(SYSTEM_PATHS, remoteSystemPaths, BOOTSTRAP_PATHS),
       effectiveUserPaths(),
       manifestProbes({
         trackedOutput: git('ls-files', '-z'),
-        upstreamOutput: git('ls-tree', '-r', '--name-only', '-z', targetCommit),
+        upstreamOutput: upstreamTreeOutput,
       }),
     );
     const refusedSet = new Set(refused);
@@ -4475,43 +5908,21 @@ async function apply() {
       console.log('');
     }
 
-    // 3b. Local edits to system files (#2337). The checkout is a raw overwrite,
-    // so anything this install fixed locally and upstream has not adopted is
-    // about to vanish silently. Default is to KEEP the local version and say
-    // so; `--force` overwrites. Either way a .bak of the local content is
-    // written first, so the fix is recoverable even from the forced path.
-    const preservedPaths = [];
-    const atRisk = locallyModifiedSystemFiles(updatePaths, targetCommit);
-    if (atRisk.length > 0) {
-      console.log('');
-      console.log(`${atRisk.length} system file(s) differ from upstream because THIS install changed them:`);
-      for (const result of backupSystemFiles(atRisk)) {
-        if (result.error) {
-          // A .bak we could not write is worth saying out loud, but it must not
-          // abort the update — the file itself is still listed either way.
-          console.log(`  ${result.file}  (could not write ${result.backup}: ${result.error})`);
-        } else {
-          generatedBackupPaths.add(result.backup);
-          console.log(`  ${result.file}  (local copy saved: ${result.backup})`);
-        }
-      }
-      if (updateForce) {
-        console.log('--force: overwriting them with the upstream version.');
-      } else {
-        preservedPaths.push(...atRisk);
-        console.log('Keeping your versions. They will NOT receive upstream changes.');
-        console.log('Re-run with `node update-system.mjs apply --force --confirm` to take the upstream version instead.');
-      }
-      console.log('');
-    }
     // Read the active template defaults BEFORE checkout. A configured variant
     // can be present upstream under the same filename; in that case the
     // generic locallyModifiedSystemFiles() baseline check may no longer flag
     // it, but checkout would still overwrite the user's local content.
+    // This runs before the snapshot below, not after it: these are the last
+    // waits before checkout, and a file staged during them must be in the
+    // snapshot and the backups that a failed update restores from.
     let dataRoot = ROOT;
+    let profilePaths = [];
     try {
-      const { getCareerOpsRoot } = await import('./path-resolver.mjs');
+      const { getCareerOpsRoot, getProfilePath } = await import('./path-resolver.mjs');
       dataRoot = getCareerOpsRoot();
+      // The override's profile and the data root's own: the templates directory
+      // is the data root's, so a variant either one selects must survive.
+      profilePaths = [getProfilePath(), getProfilePath(dataRoot)];
     } catch {
       // Very old targets may not have path-resolver.mjs yet; ROOT is the
       // historical data root and remains the safe compatibility fallback.
@@ -4524,46 +5935,150 @@ async function apply() {
       // If the upstream tree cannot be read, the checkout below reports the
       // real failure; do not infer a preservation decision from an empty tree.
     }
-    const configuredSnapshot = await snapshotConfiguredTemplateVariants({
+    const configuredSnapshot = await snapshotConfiguredTemplateVariantsAcrossProfiles({
       dataRoot,
+      profilePaths,
       remoteFiles: configuredVariantRemoteFiles,
       readRemoteContent: (file) => gitShowRaw(`${targetCommit}:${file}`),
     });
     const { configuredVariants } = configuredSnapshot;
+    for (const warning of configuredSnapshot.warnings) console.log(`Warning: ${warning}`);
     const configuredReferencePaths = configuredSnapshot.localFiles;
     const configuredAtRisk = configuredSnapshot.preservedPaths;
+
+    // 3b. Local edits to system files (#2337). The checkout is a raw overwrite,
+    // so anything this install fixed locally and upstream has not adopted is
+    // about to vanish silently. Default is to KEEP the local version and say
+    // so; `--force` overwrites. Either way a .bak of the local content is
+    // written first, so the fix is recoverable even from the forced path.
+    // Write boundary (see refreshPreUpdateSnapshot): the start snapshot predates
+    // the fetch. Re-take it before any system file is backed up or written.
+    refreshPreUpdateSnapshot(initialStatusPaths, initialIndexState);
+    const preservedPaths = [];
+    // file -> .bak for every successful backup, so a failed update can put a
+    // FORCEd-overwritten local edit back (restoreWrittenDirtyState).
+    const backupByFile = new Map();
+    const atRisk = locallyModifiedSystemFiles(updatePaths, targetCommit);
+    if (atRisk.length > 0) {
+      console.log('');
+      console.log(`${atRisk.length} system file(s) differ from upstream because THIS install changed them:`);
+      for (const result of backupSystemFiles(atRisk)) {
+        if (result.error) {
+          // A .bak we could not write is worth saying out loud, but it must not
+          // abort the update — the file itself is still listed either way.
+          console.log(`  ${result.file}  (could not write ${result.backup}: ${result.error})`);
+        } else {
+          generatedBackupPaths.add(result.backup);
+          backupByFile.set(result.file, result.backup);
+          console.log(`  ${result.file}  (local copy saved: ${result.backup})`);
+        }
+      }
+      if (updateForce) {
+        console.log('--force: overwriting them with the upstream version.');
+      } else {
+        preservedPaths.push(...atRisk);
+        console.log('Keeping your versions. They will NOT receive upstream changes.');
+        console.log('Re-run with `node update-system.mjs apply --force --confirm` to take the upstream version instead.');
+      }
+      console.log('');
+    }
     if (configuredAtRisk.length > 0) {
       preservedPaths.push(...configuredAtRisk.filter((file) => !preservedPaths.includes(file)));
       console.log(`Keeping configured template variant(s) with local content: ${configuredAtRisk.join(', ')}`);
     }
-    // Excluding by pathspec keeps the index and the working tree in agreement:
-    // checking out and restoring afterwards would leave the index holding the
-    // upstream blob, so the scoped commit below would record the very content
-    // the user asked to keep out.
+    // Excluding by pathspec at the scoped commit's staging keeps the index
+    // and the working tree in agreement: checking a preserved file out and
+    // restoring it afterwards would leave the index holding the upstream
+    // blob, so the commit would record the very content the user asked to
+    // keep out. The checkouts themselves leave preserved files out by
+    // expansion instead — see checkoutSystemPathsBatched() and
+    // fallbackCheckoutSpecs().
     const preserveSpecs = preservedPaths.map((file) => `${EXCLUDE_PATHSPEC_PREFIX}${file}`);
 
     const preservedSet = new Set(preservedPaths);
 
     const skippedPaths = [];
-    for (const path of updatePaths) {
-      // `git checkout <ref> -- <path> :(exclude)<path>` errors with "did not
-      // match any file(s)" when the exclusions cancel the whole pathspec — and
-      // that error is indistinguishable from a genuine failure at the catch
-      // below, so it would abort the entire update. Skip the entry outright
-      // when nothing would be left to check out; when the directory's upstream
-      // content could not be enumerated ('unknown'), still check it out but let
-      // the catch treat a cancel-out error as benign (#3824). It reads the same
-      // pinned target this loop checks out from, not FETCH_HEAD.
-      const preservedState = pathFullyPreserved(path, preservedPaths, preservedSet, targetCommit);
-      if (preservedState === true) continue;
+    // One checkout for every path that needs one (in chunks, for command-line
+    // limits), not one git process per manifest entry. planSystemCheckout()
+    // decides the skips from the target tree by the loop's own rules. Any
+    // failure falls back to the per-path loop below, which names the path that
+    // failed and restores what was written, including anything this attempt
+    // wrote before it stopped.
+    // Every failed-update restore below excludes the pre-update-dirty paths
+    // alongside the preserved ones: a file the install had already edited to
+    // the target's content is not preserved (it does not differ from
+    // upstream), yet resetting it to HEAD would destroy an edit the checkout
+    // left byte-identical. Genuinely edited files are already in
+    // preservedPaths; this only spares the equal-content ones. Their index
+    // keeps the staged blob, which `git status` shows.
+    const restoreExclusions = mergePathLists(preservedPaths, [...initialStatusPaths]);
+    const batchAttempted = [];
+    let batched = false;
+    const upstreamFiles = upstreamTreeOutput.split('\0').filter(Boolean);
+    if (upstreamFiles.length > 0) {
       try {
+        const result = checkoutSystemPathsBatched(updatePaths, preservedPaths, upstreamFiles, targetCommit, { attempted: batchAttempted });
+        updated.push(...result.updated);
+        skippedPaths.push(...result.skipped);
+        batched = true;
+      } catch (err) {
+        // A collision refusal is a verdict about the manifest, not a batch
+        // failure: the per-path loop would write the entries listed before the
+        // colliding one and then refuse the same path, and its restore would
+        // reset those writes — including a pre-update edit whose content
+        // already matched the target, which preserving never flagged. Nothing
+        // has been written yet here, so let the refusal speak as-is.
+        if (String(err?.message || '').startsWith('Cannot check out ')) throw err;
+        // Retried path by path below.
+      }
+    }
+    for (const path of batched ? [] : updatePaths) {
+      // In the catch's non-benign branch this loop restores what it wrote;
+      // the collision refusal below throws inside the same try so an earlier
+      // path's writes — or a partial write the primary attempt left — are
+      // restored before the error rethrows.
+      let preservedState;
+      try {
+        // Refuse a cross-version file/directory collision before the
+        // exact-preserve skip and before touching the worktree: neither the
+        // skip (which would hide what the target ships) nor the checkout
+        // (which would write over the preserved side) is acceptable. The
+        // refusal message never matches the benign-cancel regex, so the catch
+        // below rethrows it instead of reporting a silent skip.
+        const collision = preservedCheckoutCollision(path, preservedPaths, upstreamFiles);
+        if (collision) throw new Error(`Cannot check out ${path}: ${collision}`);
+        // An entry whose upstream content is all preserved has nothing to check
+        // out. Skip it outright rather than letting git say so: the checkout
+        // would fail with "did not match any file(s)", which the catch below
+        // cannot tell from a genuine failure, and it would abort the entire
+        // update (#3824). pathFullyPreserved reads the same pinned target this
+        // loop checks out from, not FETCH_HEAD.
+        preservedState = pathFullyPreserved(path, preservedPaths, preservedSet, targetCommit);
+        if (preservedState === true) continue;
+        // Name the entry the way checkoutSystemPathsBatched() does — a
+        // directory with preserved files under it expands to its upstream files
+        // minus the preserved ones, and an entry left with nothing to check out
+        // is skipped here — so this checkout can pass --literal-pathspecs: a
+        // `:(exclude)` spec would be read as a literal filename there, fail the
+        // checkout, and abort the update (#3825).
+        const fallbackSpecs = fallbackCheckoutSpecs(path, preservedPaths, upstreamFiles);
+        if (fallbackSpecs.length === 0) continue;
+        // The entry-level check above looks at the entry itself; refuse a
+        // collision sitting below it before any git run here too, matching
+        // checkoutSystemPathsBatched().
+        for (const spec of fallbackSpecs) {
+          const specCollision = preservedSpecCollision(spec, preservedPaths);
+          if (specCollision) throw new Error(`Cannot check out ${path}: ${specCollision}`);
+        }
         // stderr is piped rather than inherited here. A path absent upstream is
         // an EXPECTED skip (a stale manifest entry such as `.gemini/commands/`),
         // but execFileSync inherits stderr by default, so git printed
         // `error: pathspec '...' did not match any file(s) known to git`
         // immediately before the success banner — which reads as a failed
         // update and sends people chasing the wrong root cause (#1998).
-        gitQuiet('checkout', targetCommit, '--', path, ...preserveSpecs);
+        fallbackCheckoutBatched(fallbackSpecs, targetCommit);
+        // Only after every batch landed: the catch restores this path on any
+        // failed run, including one batch of several.
         updated.push(path);
       } catch (err) {
         // A path genuinely absent upstream is the expected skip. But the catch
@@ -4577,7 +6092,29 @@ async function apply() {
         // any file(s)" (#3824).
         const spec = path.endsWith('/') ? path.slice(0, -1) : path;
         const absentUpstream = probeAbsentUpstream(spec, targetCommit);
-        if (!checkoutErrorIsBenign(err, { absentUpstream, preservedState })) throw err;
+        if (!checkoutErrorIsBenign(err, { absentUpstream, preservedState })) {
+          // Rethrowing alone left every path checked out before this one at the
+          // new version, uncommitted, under the old VERSION: a half-updated
+          // install that `check` still reports as needing the update. The path
+          // that failed is restored on its own, after the others: git may have
+          // updated its index entry or written part of a directory before
+          // failing, and whatever made it fail (a file held open) can make its
+          // restore fail too, which must not be reported as the others failing.
+          console.error(`Update stopped while checking out ${path}.`);
+          // batchAttempted: paths a failed batched checkout may have written
+          // that this loop had not reached yet.
+          const written = mergePathLists(updated, batchAttempted).filter((p) => p !== path);
+          // Pre-update-dirty paths join the exclusions: a file the install had
+          // already edited to the target's content is not preserved (it does
+          // not differ from upstream), yet resetting it to HEAD would destroy
+          restoreAfterFailedUpdate(written, initialStatusPaths, { what: 'system path(s) it had already updated', exclude: restoreExclusions });
+          restoreAfterFailedUpdate([path], initialStatusPaths, { what: `path it stopped on (${path})`, exclude: restoreExclusions });
+          // The exclusion above spares pre-update-dirty paths from the HEAD
+          // reset; their exact pre-update state (worktree bytes and index
+          // entry) is restored separately here.
+          restoreWrittenDirtyState(mergePathLists(written, [path]), { initialStatusPaths, initialIndexState, backupByFile, preservedSet });
+          throw err;
+        }
         skippedPaths.push(path);
       }
     }
@@ -4727,14 +6264,27 @@ async function apply() {
       // not silently proceed — that would let a real violation slip
       // through. Revert what we already applied and abort.
       console.error(`Aborting: could not validate user-layer safety (${err.message}).`);
+      // Both repairs are attempted: a path the HEAD restore cannot put back
+      // must not stop a forced-overwritten dirty file getting its bytes and
+      // index entry back (restoreWrittenDirtyState reports its own failures).
+      const revertFailures = [];
       try {
-        revertPaths(updated, initialStatusPaths);
+        revertPaths(updated, initialStatusPaths, { exclude: restoreExclusions });
       } catch (revertErr) {
+        revertFailures.push(revertErr.message);
+      }
+      try {
+        const unrestored = restoreWrittenDirtyState(updated, { initialStatusPaths, initialIndexState, backupByFile, preservedSet });
+        if (unrestored.length > 0) revertFailures.push(`could not fully restore ${unrestored.join(', ')}`);
+      } catch (restoreErr) {
+        revertFailures.push(restoreErr.message);
+      }
+      if (revertFailures.length > 0) {
         // If the revert itself fails (likely whatever broke `git
         // status` also broke `git checkout --`), don't lose the
         // original validation error — chain it via `cause`.
         throw new Error(
-          `Validation failed (${err.message}) and revert also failed (${revertErr.message})`,
+          `Validation failed (${err.message}) and revert also failed (${revertFailures.join('; ')})`,
           { cause: err },
         );
       }
@@ -4751,13 +6301,23 @@ async function apply() {
       // user; leaving them as-is is the safe choice — the user decides
       // what to do with them.
       const violation = new Error('Update aborted: user files were touched.');
+      const revertFailures = [];
       try {
-        revertPaths([...updated], initialStatusPaths);
+        revertPaths([...updated], initialStatusPaths, { exclude: restoreExclusions });
       } catch (revertErr) {
+        revertFailures.push(revertErr.message);
+      }
+      try {
+        const unrestored = restoreWrittenDirtyState([...updated], { initialStatusPaths, initialIndexState, backupByFile, preservedSet });
+        if (unrestored.length > 0) revertFailures.push(`could not fully restore ${unrestored.join(', ')}`);
+      } catch (restoreErr) {
+        revertFailures.push(restoreErr.message);
+      }
+      if (revertFailures.length > 0) {
         // If the revert itself fails, don't lose the safety-violation
         // diagnostic — chain it via `cause` so the user sees both.
         throw new Error(
-          `Safety violation (${violation.message}) and revert also failed (${revertErr.message})`,
+          `Safety violation (${violation.message}) and revert also failed (${revertFailures.join('; ')})`,
           { cause: violation },
         );
       }
@@ -4770,19 +6330,8 @@ async function apply() {
       throw violation;
     }
 
-    // 5. Install any new dependencies
-    try {
-      execSync('npm install --silent', { cwd: ROOT, timeout: NPM_INSTALL_TIMEOUT_MS });
-    } catch {
-      console.log('npm install skipped (may need manual run)');
-    }
-
-    // 5b. Ensure Playwright browser binary is up to date after npm install
-    try {
-      execSync('npx playwright install chromium', { cwd: ROOT, timeout: PLAYWRIGHT_INSTALL_TIMEOUT_MS, stdio: 'ignore' });
-    } catch {
-      console.log('playwright install skipped (run manually: npx playwright install chromium)');
-    }
+    // 5. Install any new dependencies, then the Playwright browser
+    const dependencies = refreshDependencies();
 
     // 6. Rebuild compiled dashboard if Go sources changed
     rebuildDashboardBinaryIfNeeded();
@@ -4824,6 +6373,8 @@ async function apply() {
     // Which commit form was used, so the failure path can suggest the matching
     // recovery command. Declared outside the try because the catch reads it.
     let usedIndexCommit = false;
+    // Keep the closing summary consistent with a withheld commit.
+    let skippedBranchCommit = false;
 
     // The staging and scoped-commit paths must use the same concrete file list.
     // Passing a manifest directory to `git commit -- <dir>` reads matching
@@ -4863,22 +6414,44 @@ async function apply() {
       // staged. Content is committed identically either way; only the mode bits
       // ride on the index-based path.
       //
-      // `pathsToStage` is a git PATHSPEC list, not a path list: the preserved
-      // entries in it are `:(exclude)<path>`, which match no staged path at all.
-      // Handing them to the guard as owned paths would leave a preserved file
-      // claimed by its enclosing owned directory (`providers/` covering
-      // `providers/acme.mjs`) — so strip the exclusions out and pass the
-      // preserved list separately, where preservation outranks ownership.
-      const ownedPaths = pathsToStage.filter((spec) => !spec.startsWith(EXCLUDE_PATHSPEC_PREFIX));
+      // Ownership is judged on the EXPANDED list, not the manifest spelling:
+      // staging expands a slashless directory entry to its concrete shipped
+      // files, and git's name-only output reports those files — the original
+      // spelling (`lib`) would match none of them, marking the update's own
+      // staged files as unrelated work in the notice below and needlessly
+      // blocking the index commit. The expanded list never carries a preserved
+      // file (expansion excludes them), and the preserved argument still wins
+      // for anything preserved that did get staged.
       const unrelated = stagedPathsOutside(
-        [...ownedPaths, ...materializedSkillEntrypoints],
+        [...expandedPathsToStage, ...materializedSkillEntrypoints],
         preservedPaths,
       );
       usedIndexCommit = unrelated.length === 0;
-      if (usedIndexCommit) {
+      // Decide after staging so withholding a commit does not withhold the update.
+      const branchDecision = resolveUpdateCommitBranch(ROOT, {
+        optIn: commitOnBranch,
+        updatePaths: [...expandedPathsToStage, ...materializedSkillEntrypoints],
+      });
+      if (!branchDecision.commit && branchDecision.reason !== 'no-staged-update') {
+        skippedBranchCommit = true;
+        // Distinguish this update from user edits on the next run.
+        recordStagedUpdate(remote, { preservedPaths });
+        console.log(skippedBranchCommitNotice({
+          currentBranch: branchDecision.currentBranch,
+          defaultBranch: branchDecision.defaultBranch,
+          version: remote,
+          commitCommand: updateCommitCommand(remote, usedIndexCommit, expandedPathsToStage),
+          unrelatedStaged: unrelated,
+          unrelatedUnstaged: unstagedPathsOutside(
+            [...expandedPathsToStage, ...materializedSkillEntrypoints], preservedPaths,
+          ),
+        }));
+      } else if (branchDecision.commit && usedIndexCommit) {
         git('commit', '-m', `chore: auto-update system files to v${remote}`);
-      } else {
-        commitPathspecs(`chore: auto-update system files to v${remote}`, expandedPathsToStage);
+        clearStagedUpdate();
+      } else if (branchDecision.commit) {
+        commitPathspecs(`chore: auto-update system files to v${remote}`, expandedPathsToStage, { literal: true });
+        clearStagedUpdate();
       }
     } catch (e) {
       let commitFailed = false;
@@ -4899,19 +6472,7 @@ async function apply() {
         // pathspec form after the index form was selected would tell the user to
         // run the very thing that drops the staged mode bits — a recovery step
         // that quietly reintroduces the bug it is recovering from.
-        // The pathspec form reads its list from a file: printed inline, 1,593
-        // paths ran to 55,564 characters, a command no Windows shell can run
-        // (#5103). Should even that file be unwritable, the inline list is
-        // still the right command on a platform without the ceiling.
-        let pathspecArgs;
-        try {
-          pathspecArgs = `"--pathspec-from-file=${e.pathspecFile ?? writePathspecFile(expandedPathsToStage)}" --pathspec-file-nul`;
-        } catch {
-          pathspecArgs = `-- ${expandedPathsToStage.map(p => `'${p.replace(/'/g, "'\\''")}'`).join(' ')}`;
-        }
-        const recovery = usedIndexCommit
-          ? `git commit -m "chore: auto-update system files to v${remote}"`
-          : `git commit -m "chore: auto-update system files to v${remote}" ${pathspecArgs}`;
+        const recovery = updateCommitCommand(remote, usedIndexCommit, expandedPathsToStage, { pathspecFile: e.pathspecFile });
         throw new Error(
           `Update commit failed (files may be staged but not committed).\n` +
           `    Error: ${e.message.split('\n')[0]}\n` +
@@ -4948,23 +6509,111 @@ async function apply() {
       process.exit(1);
     }
 
+    // The new system files are in place, but node_modules still holds the
+    // dependencies of the version this install came from. Scripts that import a
+    // new package, or a new major of an old one, fail when they load. Saying
+    // "Update complete" here sends the user straight into those failures.
+    if (!dependencies.ok) {
+      console.error(`\nUpdate incomplete: v${local} → v${remote}`);
+      console.error(`The system files were updated, but npm install failed: ${dependencies.reason}`);
+      console.error('Scripts can fail to load until node_modules matches package.json.');
+      console.error('Run `npm install`, then `node doctor.mjs`.');
+      console.error('Rollback available: node update-system.mjs rollback');
+      process.exitCode = UPDATE_APPLIED_INSTALL_FAILED_EXIT;
+      return;
+    }
+
     if (preservedSet.has('VERSION')) {
       console.log(`\nUpdate complete: target v${remote}; local VERSION preserved at v${localVersion()}`);
     } else {
       console.log(`\nUpdate complete: v${local} → v${remote}`);
     }
-    console.log(`Updated ${updated.length} system paths.`);
+    console.log(`Updated ${updated.length} system paths.${skippedBranchCommit ? ' Staged, not committed (see above).' : ''}`);
     console.log(`Rollback available: node update-system.mjs rollback`);
-
-    console.log('\n-- The CareerOps Manifesto ------------------------------');
-    console.log('A new way of job searching is taking shape. You are');
-    console.log('already practicing it. Read it, sign it if you want to help:');
-    console.log('    npm run manifesto  ·  https://career-ops.org/manifesto?utm_source=updater');
 
   } finally {
     // Remove lock
-    if (!isReexec && existsSync(lockFile)) unlinkSync(lockFile);
+    if (!isReexec) releaseUpdateLock(ROOT);
   }
+}
+
+// ── DEPENDENCIES ────────────────────────────────────────────────
+
+/**
+ * Bring node_modules in line with the package.json on disk.
+ *
+ * `--loglevel=error` rather than `--silent`: silent also suppresses the error,
+ * which left the caller nothing to report when the install failed.
+ * `--no-audit`: the audit is a second request to the registry that the
+ * install does not need, and it shares NPM_INSTALL_TIMEOUT_MS. When the audit
+ * endpoint is slow it alone can use up the budget.
+ *
+ * PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD stops package.json's postinstall from
+ * downloading Chromium inside this command. That download is the slow part,
+ * and it had to finish within NPM_INSTALL_TIMEOUT_MS: on a slow link the
+ * timeout killed npm partway through. refreshDependencies() installs the
+ * browser next, under its own budget (an explicit `playwright install`
+ * ignores the variable).
+ *
+ * @param {{exec?: typeof execSync, root?: string}} [ctx] - test seams.
+ * @returns {{ok: true} | {ok: false, reason: string}}
+ */
+export function installDependencies(ctx = {}) {
+  const exec = ctx.exec || execSync;
+  try {
+    exec('npm install --no-audit --no-fund --loglevel=error', {
+      cwd: ctx.root || ROOT,
+      timeout: NPM_INSTALL_TIMEOUT_MS,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' },
+    });
+    return { ok: true };
+  } catch (err) {
+    if (isTimeoutLikeError(err)) {
+      return {
+        ok: false,
+        reason: `timed out after ${timeoutSeconds(NPM_INSTALL_TIMEOUT_MS)}s (raise it with CAREER_OPS_NPM_INSTALL_TIMEOUT_MS)`,
+      };
+    }
+    const firstErrorLine = String(err?.stderr || '').split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+    return { ok: false, reason: firstErrorLine || String(err?.message || err).split('\n')[0] };
+  }
+}
+
+/**
+ * Install the npm dependencies, then the Playwright browser, for the
+ * package.json on disk.
+ *
+ * apply() runs this after checking out the target and rollback() after
+ * restoring the backup. Both have just changed package.json, and node_modules
+ * keeps the previous set until npm runs. The browser step stays non-fatal,
+ * since only PDF generation and browser checks need it, and is skipped when
+ * npm failed. A failed npm install is returned, so the caller does not report
+ * success over it.
+ *
+ * @param {{exec?: typeof execSync, root?: string}} [ctx] - test seams.
+ * @returns {{ok: true} | {ok: false, reason: string}}
+ */
+export function refreshDependencies(ctx = {}) {
+  const exec = ctx.exec || execSync;
+  const root = ctx.root || ROOT;
+  if (!existsSync(join(root, 'package.json'))) return { ok: true };
+
+  const install = installDependencies({ exec, root });
+  if (!install.ok) {
+    // Without the pinned playwright in node_modules, npx would fetch whatever
+    // version is current and install that version's browser, and a network
+    // failure would cost another PLAYWRIGHT_INSTALL_TIMEOUT_MS first.
+    console.log(`npm install failed: ${install.reason}`);
+    return install;
+  }
+
+  try {
+    exec('npx playwright install chromium', { cwd: root, timeout: PLAYWRIGHT_INSTALL_TIMEOUT_MS, stdio: 'ignore' });
+  } catch {
+    console.log('playwright install skipped (run manually: npx playwright install chromium)');
+  }
+  return install;
 }
 
 // ── ROLLBACK ────────────────────────────────────────────────────
@@ -5029,20 +6678,20 @@ function rollback() {
       console.error(`Rollback: ignoring unsafe ${origin} path ${JSON.stringify(path)} — ${reason}.`);
     };
     const safeCurrentPaths = filterSafeManifestPaths(
-      mergePathLists(SYSTEM_PATHS, BOOTSTRAP_PATHS),
+      mergePathLists(requireLocalSystemPaths('Rollback'), BOOTSTRAP_PATHS),
       userPaths,
       warnRejected('current-manifest'),
     );
 
-    // The backup's own updater knows files that may have retired from the
+    // The backup's own manifest knows files that may have retired from the
     // current manifest. If it is a legacy backup without a readable manifest,
     // current+bootstrap coverage still gives a conservative restore set.
     let backupManifestPaths = [];
     try {
       const backupSource = git('show', `${latest}:update-system.mjs`);
-      const backupSystemPaths = extractArrayFromSource(backupSource, 'SYSTEM_PATHS');
+      const { file: backupManifestFile, paths: backupSystemPaths } = manifestSystemPathsAt(latest);
       const backupBootstrapPaths = extractArrayFromSource(backupSource, 'BOOTSTRAP_PATHS');
-      if (backupSystemPaths.length === 0) throw new Error('SYSTEM_PATHS is missing or empty');
+      if (backupSystemPaths.length === 0) throw new Error(`SYSTEM_PATHS in ${backupManifestFile} is missing or empty`);
       backupManifestPaths = filterSafeManifestPaths(
         mergePathLists(backupSystemPaths, backupBootstrapPaths),
         userPaths,
@@ -5068,9 +6717,9 @@ function rollback() {
       targetRef = targetRefForBackup(latest);
       git('show-ref', '--verify', '--quiet', targetRef);
       const targetSource = git('show', `${targetRef}:update-system.mjs`);
-      const targetSystemPaths = extractArrayFromSource(targetSource, 'SYSTEM_PATHS');
+      const { file: targetManifestFile, paths: targetSystemPaths } = manifestSystemPathsAt(targetRef);
       const targetBootstrapPaths = extractArrayFromSource(targetSource, 'BOOTSTRAP_PATHS');
-      if (targetSystemPaths.length === 0) throw new Error('target SYSTEM_PATHS is missing or empty');
+      if (targetSystemPaths.length === 0) throw new Error(`target SYSTEM_PATHS in ${targetManifestFile} is missing or empty`);
       const safeTargetPaths = filterSafeManifestPaths(
         mergePathLists(targetSystemPaths, targetBootstrapPaths),
         userPaths,
@@ -5251,7 +6900,24 @@ function rollback() {
       }
     }
 
-    console.log(`Rollback complete. Restored ${restored.length} file(s) from ${latest}, removed ${removed.length} target-only file(s).`);
+    // The restored tree no longer contains the withheld update snapshot.
+    clearStagedUpdate();
+
+    // package.json is back at the backup's version, but node_modules still
+    // holds what the update installed, and package-lock.json is not tracked,
+    // so the backup did not carry one to restore.
+    const dependencies = refreshDependencies();
+
+    const summary = `Restored ${restored.length} file(s) from ${latest}, removed ${removed.length} target-only file(s).`;
+    if (dependencies.ok) {
+      console.log(`Rollback complete. ${summary}`);
+    } else {
+      console.error(`Rollback incomplete. ${summary}`);
+      console.error(`npm install failed: ${dependencies.reason}`);
+      console.error('node_modules still holds the dependencies of the version you rolled back from.');
+      console.error('Run `npm install` so it matches the restored package.json.');
+      process.exitCode = 1;
+    }
     console.log('Your data (CV, profile, tracker, reports) was not affected.');
   } catch (err) {
     console.error('Rollback failed:', err.message);
@@ -5272,10 +6938,10 @@ function rollback() {
  * @param {{curlGet?: typeof curlGet, root?: string, now?: () => Date}} [ctx] - test seams.
  */
 export async function dismiss(argv = process.argv, ctx = {}) {
-  const idx = argv.indexOf('--version');
-  let version = idx !== -1 ? String(argv[idx + 1] || '').trim().replace(/^v/i, '') : '';
-  if (idx !== -1 && !/^\d+\.\d+\.\d+$/.test(version)) {
-    throw new Error(`--version '${argv[idx + 1] ?? ''}' is not a release version (X.Y.Z). Nothing was dismissed.`);
+  const raw = argvFlagValue(argv, '--version');
+  let version = raw !== undefined ? String(raw || '').trim().replace(/^v/i, '') : '';
+  if (raw !== undefined && !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error(`--version '${raw ?? ''}' is not a release version (X.Y.Z). Nothing was dismissed.`);
   }
   if (!version) {
     const latest = await latestRelease(ctx.curlGet || curlGet);
@@ -5313,6 +6979,19 @@ export async function dismiss(argv = process.argv, ctx = {}) {
 // actually matters — a divergence here would make this copy answer differently
 // from the helper on exactly the platforms the helper was hardened for.
 const canonicalizePath = realpathSync.native ?? realpathSync;
+
+// Imported at the point of use, like every other local module here (see the
+// NOTE at the top): an older path-resolver.mjs without the export reads as
+// "not a plugin install".
+async function managedByPlugin() {
+  try {
+    const { isPluginInstallCopy } = await import('./path-resolver.mjs');
+    return typeof isPluginInstallCopy === 'function' && isPluginInstallCopy(ROOT);
+  } catch {
+    return false;
+  }
+}
+
 const entryPath = process.argv[1] ? resolve(process.argv[1]) : '';
 const selfPath = fileURLToPath(import.meta.url);
 let isCli = Boolean(process.argv[1]) && entryPath === selfPath;
@@ -5324,6 +7003,19 @@ if (isCli) {
   const cmd = process.argv[2] || 'check';
 
   try {
+    // A Claude Code plugin install is a copy Claude Code owns and replaces on
+    // every plugin update, with no .git of its own, so this updater has
+    // nothing to act on there. `managed-by-plugin` joins the statuses agents
+    // stay silent on (AGENTS.md → Update Check).
+    if (cmd !== 'status' && await managedByPlugin()) {
+      if (cmd === 'check') {
+        console.log(JSON.stringify({ status: 'managed-by-plugin', local: localVersion() }));
+        process.exit(0);
+      }
+      console.error('career-ops is installed here as a Claude Code plugin, which Claude Code updates: run /plugin, open the Installed tab and update career-ops. Nothing was changed.');
+      process.exit(1);
+    }
+
     // From a linked worktree the update belongs on main, not this branch.
     const redirected = redirectToMainCheckout(cmd);
     if (redirected !== null) process.exit(redirected);
@@ -5335,7 +7027,7 @@ if (isCli) {
       case 'rollback': rollback(); break;
       case 'dismiss': await dismiss(); break;
       default:
-        console.log('Usage: node update-system.mjs [check [--force] [--channel main]|status|apply --confirm [--force] [--channel main]|rollback|dismiss [--version X.Y.Z]]');
+        console.log('Usage: node update-system.mjs [check [--force] [--channel main]|status|apply --confirm [--force] [--channel main] [--commit-on-branch]|rollback|dismiss [--version X.Y.Z]]');
         process.exit(1);
     }
   } catch (err) {
