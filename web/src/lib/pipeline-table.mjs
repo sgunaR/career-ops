@@ -10,6 +10,8 @@
  * Everything here is pure: text in, rows out. No fs, no Next.
  */
 
+import { normalizeAccessReason } from "./pipeline-access-stats.mjs";
+
 /**
  * Split a career-ops data file into lines, tolerating CRLF.
  *
@@ -28,7 +30,8 @@ export function splitLines(text) {
   return text.split(/\r?\n/);
 }
 
-const LABELED_SEGMENT = /^(posted|trust|yrs|note|rank):\s(.*)$/i;
+const LABELED_SEGMENT = /^(posted|trust|yrs|note|rank|access):\s(.*)$/i;
+const UNREADABLE_SEGMENT = /^unreadable:\s*(.+)$/i;
 
 /** What a row points at: a posting URL, or a job description saved on disk
  *  (`local:jds/…`, the row modes/scan.md writes for a pasted posting). */
@@ -42,20 +45,27 @@ const ROW_TARGET = /^(?:https?:\/\/|local:\S)/i;
  *  compensation. Missing company and role stay empty. A row with neither an
  *  http(s) nor a `local:` cell is skipped. Further trailing columns are ignored.
  *  @param {string} md - content of data/pipeline.md.
- *  @returns {{url: string, company: string, role: string, location?: string, compensation?: string, done: boolean, postedAt?: string, rankStamp?: string}[]}
+ *  @returns {{url: string, company: string, role: string, location?: string, compensation?: string, done: boolean, postedAt?: string, rankStamp?: string, accessBlock?: string}[]}
  */
 export function parseInbox(md) {
   const jobs = [];
   for (const line of splitLines(md)) {
-    const m = line.match(/^\s*-\s*\[([ xX])\]\s*(.+)$/);
+    const m = line.match(/^\s*-\s*\[([ xX!])\]\s*(.+)$/);
     if (!m) continue;
     const all = m[2].split("|").map((s) => s.trim());
     const urlIndex = all.findIndex((seg) => ROW_TARGET.test(seg));
     if (urlIndex < 0) continue;
     const labels = new Map();
     const positional = [];
+    let accessFromUnreadable = null;
     for (let i = urlIndex + 1; i < all.length; i++) {
       const seg = all[i];
+      const unreadable = seg.match(UNREADABLE_SEGMENT);
+      if (unreadable) {
+        const norm = normalizeAccessReason(unreadable[1]);
+        if (norm) accessFromUnreadable = norm;
+        continue;
+      }
       // Company and role sit in the two cells after the URL. Reading `word:`
       // there as a tag turned a real company or title into a dropped column.
       const lm = i >= urlIndex + 3 ? seg.match(LABELED_SEGMENT) : null;
@@ -64,6 +74,8 @@ export function parseInbox(md) {
     }
     const posted = labels.get("posted");
     const rankStamp = labels.get("rank");
+    const accessBlock =
+      normalizeAccessReason(labels.get("access") ?? "") ?? accessFromUnreadable ?? undefined;
     jobs.push({
       done: m[1].toLowerCase() === "x",
       url: all[urlIndex],
@@ -77,6 +89,7 @@ export function parseInbox(md) {
       // Absent unless the row carries a rank label. A present-but-undefined
       // key fails deep equality on rows that were never ranked.
       ...(rankStamp ? { rankStamp } : {}),
+      ...(accessBlock ? { accessBlock } : {}),
     });
   }
   return jobs;

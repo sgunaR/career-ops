@@ -97,6 +97,14 @@ export function TriageRow({
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-faint">
           {job.location && <span className="truncate">{job.location}</span>}
           {source && <span className="rounded bg-surface-hover px-1 py-px font-medium text-muted">{ATS_LABEL[source]}</span>}
+          {job.accessBlock && (
+            <span
+              className="rounded bg-orange-500/15 px-1 py-px font-medium text-orange-600 dark:text-orange-300"
+              title="JD could not be fetched for evaluation"
+            >
+              access: {job.accessBlock.replace(/_/g, " ")}
+            </span>
+          )}
           {ago && <span>{ago}</span>}
           {reason ? <span className="text-muted">{reason}</span> : null}
           {!evaluated && <span className="italic text-muted">not scored</span>}
