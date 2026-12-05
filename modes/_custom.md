@@ -12,7 +12,7 @@
 - **Pipeline waves:** process Pending in waves of **~20** URLs at a time (context + cost stay sane). When a wave finishes, **immediately start the next wave** until Pending is empty — do not stop after one wave unless I say stop. I may still trim the inbox by hand before a run.
 - **Single CV (2026-10-20):** always use **`cv.md`** for Full-Stack, Software Engineer, Backend, AI Engineer, SAP BTP, SAP CPI Consultant, and hybrids. Never pick `cv-full-stack.md` or `cv-sap-btp-cpi.md` for new PDFs or board uploads (those files are retired). Tailor by reordering/rephrasing from `cv.md` only — lead with SAP bullets for SAP titles, Full-Stack/AI bullets for software/AI titles. Never "Track A/B" labels.
 - **Board + LinkedIn uploads:** Hirist / Instahyre / Naukri / LinkedIn → same `cv.md` (or PDF built from it).
-- Experience band: **~2.5 years** actual; prefer Mid / Software Engineer. **Shortlist YOE up to 4 years** (keep 0–4 / “up to 4” / “3+” asks for eval — try them). Pre-screen-skip only **5+ YOE** hard requirements and Staff / Principal / Manager / Architect unless I override.
+- Experience band: **~2.5 years** actual; prefer Mid / Software Engineer. **Shortlist YOE up to 3 years** (keep 0–3 / “up to 3” / “3+” asks for eval). Pre-screen-skip **4+ YOE** hard requirements and Staff / Principal / Manager / Architect unless I override (`shortlist_yoe_max: 3` in profile.yml).
 - Below 4.0/5: recommend against applying unless I give a specific reason.
 - SAP-only discovery experiment is **ended** — use the broad title_filter + india-scan keywords again.
 - **India-board JD extract = saved Chrome profile (2026-10-31):** For Naukri / LinkedIn / Instahyre / Foundit / Hirist / Cutshort / Peerlist / Wellfound / Indeed-India URLs in `/career-ops pipeline` (and auto-pipeline), **do not** mark `[!]` or fall back to bare WebFetch first. Extract with the persistent india-scan browser session (already logged into those boards):
@@ -144,7 +144,7 @@ When I paste a new company careers URL:
 ## Output Preferences
 
 - After scans: lead with new-offer count, then top matches by title fit (Full Stack / Backend / AI / SAP BTP–CPI), then known flaky sources (EchoJobs 403, Remote.co 403, Muse timeouts, Hubstaff freelance noise, Peerlist/Wellfound need login).
-- Reports: score + one-line verdict first; keep YOE framing at ~2.5 years actual, and note when the JD asks for up to 4 (eligible stretch) vs 5+ (skip).
+- Reports: score + one-line verdict first; keep YOE framing at ~2.5 years actual, and note when the JD asks for up to 3 (eligible stretch) vs 4+ (skip).
 
 ## Off-Limits
 

@@ -37,7 +37,7 @@ Tailored PDFs still reorder and rephrase bullets for the JD, but every claim mus
 
 **Experience band:** ~**2.5 years** actual. Prefer Mid / Software Engineer titles.
 
-**YOE shortlist rule (pipeline / triage — 2026-10-28):** keep and evaluate roles whose stated experience requirement is **up to 4 years** (e.g. 0–3, 1–4, 2–4, “3+ years”, “up to 4 years”). Do **not** pre-screen-skip those just because your CV shows ~2.5. Still be honest in the score (note the stretch when the JD wants 3–4). **Pre-screen skip** when the JD hard-requires **5+ years** (5+, 6+, 8+, etc.), or when the title is Staff / Principal / Director / Architect — unless the user overrides.
+**YOE shortlist rule (pipeline / triage — 2026-12-05):** keep and evaluate roles whose stated experience requirement is **up to 3 years** (e.g. 0–2, 1–3, 2–3, “2+ years”, “up to 3 years”, “3+ years”). Do **not** pre-screen-skip those just because your CV shows ~2.5. Still be honest in the score (note the stretch when the JD wants 3). **Pre-screen skip** when the JD hard-requires **4+ years** (4+, 5+, 6+, ranges whose minimum is 4+, etc.), or when the title is Staff / Principal / Director / Architect — unless the user overrides. `config/profile.yml` → `target_roles.shortlist_yoe_max: 3`.
 
 ## Your Adaptive Framing
 

@@ -32,6 +32,8 @@ target_roles:
     - "DevOps / Platform / Cloud Engineer"
   # Total professional experience (approx.) — used for YOE framing in evals
   years_experience: 2.5
+  # Keep/evaluate JDs whose stated minimum is up to this; pre-screen-skip 4+ hard mins (see modes/_profile.md)
+  shortlist_yoe_max: 3
   # Archetypes help the evaluation system score fit
   archetypes:
     - name: "SAP Consultant (SAP BTP & CPI)"
