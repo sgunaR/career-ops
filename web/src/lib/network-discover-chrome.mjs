@@ -60,9 +60,17 @@ export function buildChromeSearches(opts = {}) {
 /**
  * Run discover-people.mjs and return parsed JSON.
  */
+/** Chrome people search needs ~60–90s per company (2nd + wider network). */
+export function chromeDiscoverTimeoutMs(companyCount = 1) {
+  const n = Math.max(1, Number(companyCount) || 1);
+  return Math.min(900_000, 120_000 + n * 90_000);
+}
+
 export function runChromePeopleDiscover(root, payload, opts = {}) {
   const script = indiaScanDiscoverScript(root);
-  const timeoutMs = opts.timeoutMs ?? 90_000;
+  const targetCount =
+    payload?.companyTargets?.length || payload?.searches?.length || 1;
+  const timeoutMs = opts.timeoutMs ?? chromeDiscoverTimeoutMs(targetCount);
 
   return new Promise((resolve) => {
     if (!fs.existsSync(script)) {
@@ -134,7 +142,12 @@ export function runChromePeopleDiscover(root, payload, opts = {}) {
       }
     });
 
-    child.stdin.write(JSON.stringify(payload));
+    child.stdin.write(
+      JSON.stringify({
+        ...payload,
+        headless: payload.headless === true || payload.headless === false ? payload.headless : false,
+      }),
+    );
     child.stdin.end();
   });
 }

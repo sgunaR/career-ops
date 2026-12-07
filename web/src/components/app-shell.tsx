@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { PanelLeftClose, PanelLeftOpen, MoveHorizontal } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance"; // same store as the Config page; ignored until saved settings have loaded
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { AssistantConsole } from "@/components/assistant-console";
@@ -21,10 +20,44 @@ import { BetaBanner } from "@/components/beta/beta-banner";
 import { WorkerPills } from "@/components/jobs/worker-pills";
 import { UsageMeter } from "@/components/usage-meter";
 import { instrumentSerif } from "@/lib/fonts";
-import { visibleNavItems, isActivePath } from "@/lib/nav-items";
+import { visibleNavItems } from "@/lib/nav-items";
+import { useNavActive } from "@/lib/use-nav-active";
+
+function SidebarNavLink({
+  href,
+  label,
+  icon: Icon,
+  chip,
+}: {
+  href: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  chip?: string;
+}) {
+  const active = useNavActive(href);
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+        active
+          ? "bg-brand-soft text-brand-text"
+          : "text-muted hover:bg-surface-hover hover:text-foreground",
+      )}
+    >
+      <Icon className="size-4" />
+      {label}
+      {chip && (
+        <span className="ml-auto rounded-full border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
+          {chip}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 export function AppShell({ children, followupsEnabled }: { children: React.ReactNode; followupsEnabled: boolean }) {
-  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     try {
@@ -72,29 +105,9 @@ export function AppShell({ children, followupsEnabled }: { children: React.React
           </div>
           <CommandPalette followupsEnabled={followupsEnabled} />
           <nav className="flex flex-col gap-1">
-            {visibleNavItems(followupsEnabled).map(({ href, label, icon: Icon, chip }) => {
-              const active = isActivePath(href, pathname);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  className={cn(
-                    "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
-                    active
-                      ? "bg-brand-soft text-brand-text"
-                      : "text-muted hover:bg-surface-hover hover:text-foreground",
-                  )}
-                >
-                  <Icon className="size-4" />
-                  {label}
-                  {chip && (
-                    <span className="ml-auto rounded-full border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
-                      {chip}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
+            {visibleNavItems(followupsEnabled).map(({ href, label, icon, chip }) => (
+              <SidebarNavLink key={href} href={href} label={label} icon={icon} chip={chip} />
+            ))}
           </nav>
 
           <WorkerPills />

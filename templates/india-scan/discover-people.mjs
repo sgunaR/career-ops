@@ -89,14 +89,17 @@ Login once: node local/india-scan/run.mjs --login linkedin`);
     (args.company
       ? [{ company: args.company, titleQuery: args.title || 'Software Engineer', domain: args.domain }]
       : []);
+  const companyTargets = body?.companyTargets;
 
-  if (!searches.length) {
+  if (!searches.length && !companyTargets?.length) {
     console.log(JSON.stringify({ ok: false, error: 'no searches (pass stdin JSON or --company)', people: [] }));
     process.exit(1);
   }
 
   const result = await discoverPeopleWithChromeSession({
-    searches,
+    searches: searches.length ? searches : undefined,
+    companyTargets,
+    minPerCompany: body?.minPerCompany,
     excludeSlugs: body?.excludeSlugs || args.exclude,
     maxPeople: body?.maxPeople || args.maxPeople,
     headless: body?.headless ?? args.headless,

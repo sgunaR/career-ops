@@ -15,6 +15,7 @@ import {
   GitPullRequest,
   GraduationCap,
   Users,
+  UserPlus,
   FolderOpen,
 } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
@@ -36,6 +37,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/local/companies", label: "Companies", icon: Building2 },
   { href: "/scheduled-scans", label: "Scheduled scans", icon: CalendarClock },
   { href: "/pipeline", label: "Pipeline", icon: ListChecks },
+  { href: "/referrals", label: "Referrals", icon: UserPlus },
   { href: "/network", label: "Network", icon: Users },
   { href: "/followups", label: "Follow-ups", icon: Send },
   { href: "/portals", label: "Portals", icon: Radar },

@@ -8,6 +8,13 @@
  */
 
 import { getBrowserContext, closeBrowser, sleep, jitteredDelay } from './browser.mjs';
+import {
+  cleanPeerName,
+  cleanPeerTitle,
+  isGoodReferralPeer,
+  peerSortKey,
+  titleIndicatesOtherEmployer,
+} from '../../../web/src/lib/referral-peer.mjs';
 
 /**
  * @param {string} company
@@ -18,22 +25,31 @@ export function peopleSearchUrl(company, titleQuery, opts = {}) {
   const keywords = [titleQuery, company].filter(Boolean).join(' ').trim();
   const params = new URLSearchParams();
   params.set('keywords', keywords);
-  params.set('origin', 'FACETED_SEARCH');
+  params.set('origin', 'SWITCH_SEARCH_VERTICAL');
   if (opts.secondDegree !== false) {
     params.set('network', '["S"]');
   }
   return `https://www.linkedin.com/search/results/people/?${params.toString()}`;
 }
 
-async function isLoggedIn(page) {
+/** Member session probe — guest job cards do NOT imply login (see linkedin.mjs scraper). */
+async function probeMemberSession(page) {
   try {
+    await page.goto('https://www.linkedin.com/mynetwork/', {
+      waitUntil: 'domcontentloaded',
+      timeout: 60_000,
+    });
+    await sleep(2000);
+    if (/authwall|checkpoint|\/login/i.test(page.url())) return false;
     return await page.evaluate(() => {
-      const cookie = document.cookie || '';
-      if (cookie.includes('li_at')) return true;
+      if (document.querySelector('form.login__form, #username, input[name="session_key"]')) {
+        return false;
+      }
       return Boolean(
-        document.querySelector('.global-nav__me') ||
-          document.querySelector('[data-global-nav-link="me"]') ||
-          document.querySelector('img.global-nav__me-photo'),
+        document.querySelector('[data-test-global-nav-link="mynetwork"]') ||
+          document.querySelector('a[href*="/mynetwork/"]') ||
+          document.querySelector('.global-nav__me') ||
+          document.querySelector('[data-global-nav-link="me"]'),
       );
     });
   } catch {
@@ -41,21 +57,38 @@ async function isLoggedIn(page) {
   }
 }
 
+function pageLooksLikeAuthWall(url, title) {
+  return (
+    /authwall|checkpoint|\/login/i.test(url) ||
+    /sign in|authwall|security verification/i.test(String(title || ''))
+  );
+}
+
 /**
  * Scrape one people-search results page.
  * @returns {Promise<Array<{ name: string, title: string, companyHint: string, linkedin: string, photoUrl: string, location: string }>>}
  */
 async function scrapePeoplePage(page) {
-  await sleep(1500);
+  try {
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('a[href*="/in/"]').length > 0 ||
+        (document.body?.innerText || '').includes('No results found'),
+      { timeout: 20_000 },
+    );
+  } catch {
+    /* continue with best-effort scrape */
+  }
+  await sleep(2000);
   // Scroll a bit so lazy cards load.
   await page.evaluate(async () => {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       window.scrollBy(0, 700);
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 450));
     }
   });
 
-  return page.evaluate(() => {
+  const rows = await page.evaluate(() => {
     const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     const rows = [];
     const seen = new Set();
@@ -120,8 +153,128 @@ async function scrapePeoplePage(page) {
       });
     }
 
+    if (rows.length) return rows;
+
+    const root =
+      document.querySelector('main') ||
+      document.querySelector('[role="main"]') ||
+      document.body;
+  const skip = /^(home|jobs|messaging|notifications|view|next|previous|about)$/i;
+    for (const a of root.querySelectorAll('a[href*="/in/"]')) {
+      const m = (a.href || '').match(/linkedin\.com\/in\/([^/?#]+)/i);
+      if (!m) continue;
+      const slug = decodeURIComponent(m[1]).replace(/\/$/, '').toLowerCase();
+      if (!slug || seen.has(slug)) continue;
+      let raw = clean(a.getAttribute('aria-label') || a.innerText || '');
+      raw = raw.split('•')[0].split('\n')[0].trim();
+      const name = raw.replace(/\s*·\s*(\d+(st|nd|rd)).*/, '').trim();
+      if (!name || skip.test(name) || /^linkedin member$/i.test(name)) continue;
+      seen.add(slug);
+      let title = '';
+      let cursor = a.closest('li, div');
+      if (cursor) {
+        title = clean(cursor.innerText || '')
+          .replace(name, '')
+          .split('\n')
+          .map((l) => l.trim())
+          .find((l) => l.length > 3 && !/^view$/i.test(l)) || '';
+      }
+      rows.push({
+        name,
+        title,
+        companyHint: '',
+        location: '',
+        linkedin: `https://www.linkedin.com/in/${slug}`,
+        photoUrl: '',
+      });
+    }
+
     return rows;
   });
+
+  return rows;
+}
+
+function goodPeerCount(people, company) {
+  const key = String(company || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return people.filter(
+    (p) =>
+      String(p.company || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim() === key && isGoodReferralPeer(p.name, p.title),
+  ).length;
+}
+
+async function ingestSearchRows({
+  people,
+  exclude,
+  target,
+  rows,
+  titleQuery,
+  networkTier,
+  fetchedAt,
+  minPeers,
+}) {
+  const candidates = [];
+  for (const r of rows) {
+    const slug = (r.linkedin.match(/\/in\/([^/?#]+)/i) || [])[1]?.toLowerCase();
+    if (!slug || exclude.has(slug)) continue;
+    if (people.some((p) => p.linkedin.includes(`/in/${slug}`))) continue;
+    const name = cleanPeerName(r.name);
+    const title = cleanPeerTitle(r.title, name) || titleQuery || 'Engineer';
+    const employer = target.company || r.companyHint || '';
+    if (titleIndicatesOtherEmployer(title, employer)) continue;
+    if (!isGoodReferralPeer(name, title)) continue;
+    candidates.push({
+      name,
+      title,
+      company: target.company || r.companyHint || '',
+      linkedin: r.linkedin,
+      photoUrl: r.photoUrl || '',
+      location: r.location || '',
+      domain: target.domain || 'other',
+      domains: target.domain ? [target.domain] : [],
+      source: 'chrome-session',
+      provider: 'linkedin-chrome',
+      fetchedAt,
+      networkTier,
+      sortKey: peerSortKey(name, title),
+      why:
+        networkTier === '2nd'
+          ? `2nd-degree craft peer at ${target.company} · mid/senior IC`
+          : `Broader search at ${target.company} · prefer 2nd on profile when shown`,
+      score: target.domain === 'sap' ? 90 : 75,
+    });
+  }
+  candidates.sort((a, b) => a.sortKey - b.sortKey);
+  let added = 0;
+  for (const c of candidates) {
+    if (goodPeerCount(people, target.company) >= minPeers) break;
+    const slug = (c.linkedin.match(/\/in\/([^/?#]+)/i) || [])[1]?.toLowerCase();
+    if (!slug || people.some((p) => p.linkedin.includes(`/in/${slug}`))) continue;
+    const { sortKey, networkTier: _t, ...rest } = c;
+    people.push({ ...rest, notes: networkTier === 'all' ? 'broader-network' : '2nd' });
+    exclude.add(slug);
+    added++;
+  }
+  return added;
+}
+
+async function runPeopleSearchQuery(page, url) {
+  const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  if (res && res.status() === 429) {
+    throw new Error('LinkedIn rate-limited (429)');
+  }
+  const title = await page.title();
+  if (pageLooksLikeAuthWall(page.url(), title)) {
+    return { authWall: true, title, rows: [] };
+  }
+  const rows = await scrapePeoplePage(page);
+  return { authWall: false, rows };
 }
 
 /**
@@ -140,14 +293,27 @@ export async function discoverPeopleWithChromeSession(opts = {}) {
   const exclude = new Set(
     [...(opts.excludeSlugs || [])].map((s) => String(s).toLowerCase()).filter(Boolean),
   );
-  const searches = (opts.searches || []).slice(0, 6);
-  const headless = opts.headless !== false;
+  let companyTargets = opts.companyTargets;
+  if (!companyTargets?.length && opts.searches?.length) {
+    companyTargets = opts.searches.map((s) => ({
+      company: s.company,
+      domain: s.domain,
+      titleQueries: [s.titleQuery],
+      minPeers: opts.minPerCompany ?? 3,
+    }));
+  }
+  companyTargets = (companyTargets || []).slice(0, 24);
+  const minPerCompany = Number.isFinite(opts.minPerCompany) ? opts.minPerCompany : 3;
+  const headless =
+    opts.headless === true || opts.headless === false
+      ? opts.headless
+      : (process.env.INDIA_SCAN_PEOPLE_HEADLESS || '').trim() === '1';
   const fetchedAt = new Date().toISOString();
   const people = [];
   const errors = [];
   const queries = [];
 
-  if (!searches.length) {
+  if (!companyTargets.length) {
     return {
       ok: true,
       source: 'chrome-session',
@@ -155,94 +321,98 @@ export async function discoverPeopleWithChromeSession(opts = {}) {
       fetchedAt,
       people: [],
       queries,
-      errors: [{ error: 'no searches' }],
+      errors: [{ error: 'no companyTargets' }],
       loggedIn: null,
     };
   }
 
   let page;
   let loggedIn = false;
+  let sawAuthWall = false;
   try {
     const ctx = await getBrowserContext({ headless });
     page = await ctx.newPage();
     page.setDefaultTimeout(45_000);
     page.setDefaultNavigationTimeout(60_000);
 
-    await page.goto('https://www.linkedin.com/feed/', {
-      waitUntil: 'domcontentloaded',
-      timeout: 60_000,
-    });
-    await sleep(1200);
-    loggedIn = await isLoggedIn(page);
-    if (!loggedIn) {
-      return {
-        ok: false,
-        source: 'chrome-session',
-        provider: 'linkedin-chrome',
-        fetchedAt,
-        people: [],
-        queries,
-        errors: [
-          {
-            error:
-              'LinkedIn session not logged in. Run: node local/india-scan/run.mjs --login linkedin',
-          },
-        ],
-        loggedIn: false,
-        needsLogin: true,
-      };
-    }
+    loggedIn = await probeMemberSession(page);
 
-    for (const s of searches) {
-      if (people.length >= maxPeople) break;
-      const url = peopleSearchUrl(s.company, s.titleQuery, { secondDegree: true });
-      queries.push({ company: s.company, titleQuery: s.titleQuery, domain: s.domain, url });
-      try {
-        console.error(`[people-search] ${s.company} · ${s.titleQuery}`);
-        const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-        if (res && res.status() === 429) {
-          errors.push({ company: s.company, error: 'LinkedIn rate-limited (429)' });
-          break;
-        }
-        // Auth wall / challenge
-        const title = await page.title();
-        if (/sign in|authwall|challenge|security verification/i.test(title)) {
-          errors.push({ company: s.company, error: `auth wall: ${title}` });
-          break;
-        }
-
-        const rows = await scrapePeoplePage(page);
-        console.error(`[people-search] ${rows.length} cards`);
-        for (const r of rows) {
-          if (people.length >= maxPeople) break;
-          const slug = (r.linkedin.match(/\/in\/([^/?#]+)/i) || [])[1]?.toLowerCase();
-          if (!slug || exclude.has(slug)) continue;
-          if (people.some((p) => p.linkedin.includes(`/in/${slug}`))) continue;
-          people.push({
-            name: r.name,
-            company: s.company || r.companyHint || '',
-            title: r.title || `${s.titleQuery} peer`,
-            linkedin: r.linkedin,
-            photoUrl: r.photoUrl || '',
-            location: r.location || '',
-            domain: s.domain || 'other',
-            domains: s.domain ? [s.domain] : [],
-            source: 'chrome-session',
-            provider: 'linkedin-chrome',
+    for (const target of companyTargets) {
+      const minPeers = target.minPeers ?? minPerCompany;
+      if (goodPeerCount(people, target.company) >= minPeers) continue;
+      for (const titleQuery of target.titleQueries || []) {
+        if (goodPeerCount(people, target.company) >= minPeers) break;
+        if (people.length >= maxPeople) break;
+        const url = peopleSearchUrl(target.company, titleQuery, { secondDegree: true });
+        queries.push({ company: target.company, titleQuery, domain: target.domain, url });
+        try {
+          console.error(`[people-search] ${target.company} · ${titleQuery}`);
+          let first = await runPeopleSearchQuery(page, url);
+          if (first.authWall) {
+            sawAuthWall = true;
+            errors.push({ company: target.company, error: `auth wall: ${first.title}` });
+            break;
+          }
+          let rows = first.rows;
+          let networkTier = '2nd';
+          let added = await ingestSearchRows({
+            people,
+            exclude,
+            target,
+            rows,
+            titleQuery,
+            networkTier,
             fetchedAt,
-            why: `Live from your LinkedIn Chrome login · 2nd-degree at ${s.company} · not in Connections — open and connect yourself.`,
-            score: s.domain === 'sap' ? 90 : 75,
+            minPeers,
+          });
+          if (goodPeerCount(people, target.company) < minPeers) {
+            const wideUrl = peopleSearchUrl(target.company, titleQuery, { secondDegree: false });
+            queries.push({
+              company: target.company,
+              titleQuery,
+              domain: target.domain,
+              url: wideUrl,
+              fallback: 'all-network',
+            });
+            console.error(`[people-search] ${target.company} · wider network · ${titleQuery}`);
+            const wide = await runPeopleSearchQuery(page, wideUrl);
+            if (wide.authWall) {
+              sawAuthWall = true;
+              errors.push({ company: target.company, error: `auth wall: ${wide.title}` });
+              break;
+            }
+            networkTier = 'all';
+            added += await ingestSearchRows({
+              people,
+              exclude,
+              target,
+              rows: wide.rows,
+              titleQuery,
+              networkTier,
+              fetchedAt,
+              minPeers,
+            });
+          }
+          console.error(
+            `[people-search] ${target.company} · ${titleQuery} · +${added} peers (${goodPeerCount(people, target.company)}/${minPeers})`,
+          );
+        } catch (err) {
+          errors.push({
+            company: target.company,
+            error: err instanceof Error ? err.message : String(err),
           });
         }
-      } catch (err) {
-        errors.push({
-          company: s.company,
-          error: err instanceof Error ? err.message : String(err),
-        });
+        const delay = jitteredDelay(opts.requestDelayMs ?? 2000);
+        if (delay) await sleep(delay);
       }
-      const delay = jitteredDelay(opts.requestDelayMs ?? 2000);
-      if (delay) await sleep(delay);
     }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    errors.push({
+      error: /existing browser session/i.test(msg)
+        ? 'Chrome profile in use — quit other india-scan / LinkedIn login Chrome windows, then retry.'
+        : msg,
+    });
   } finally {
     try {
       if (page) await page.close();
@@ -252,12 +422,46 @@ export async function discoverPeopleWithChromeSession(opts = {}) {
     await closeBrowser();
   }
 
+  if (!people.length && errors.length && !sawAuthWall) {
+    return {
+      ok: false,
+      source: 'chrome-session',
+      provider: 'linkedin-chrome',
+      fetchedAt,
+      loggedIn,
+      people: [],
+      queries,
+      errors,
+    };
+  }
+
+  if (!people.length && (sawAuthWall || !loggedIn)) {
+    return {
+      ok: false,
+      source: 'chrome-session',
+      provider: 'linkedin-chrome',
+      fetchedAt,
+      loggedIn,
+      needsLogin: true,
+      people: [],
+      queries,
+      errors: errors.length
+        ? errors
+        : [
+            {
+              error:
+                'LinkedIn member session not detected. Run: node local/india-scan/run.mjs --login linkedin (use headed Chrome, finish 2FA, press Enter).',
+            },
+          ],
+    };
+  }
+
   return {
     ok: true,
     source: 'chrome-session',
     provider: 'linkedin-chrome',
     fetchedAt,
-    loggedIn,
+    loggedIn: loggedIn || people.length > 0,
     note:
       'Used your india-scan LinkedIn Chrome profile (same login as job scraping). Free — no Brave/SerpAPI. Never sends invites.',
     queries,

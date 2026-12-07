@@ -83,6 +83,29 @@ Use the web **Network** page (`/network`) — four tabs:
 
 Stored in `data/network.md` (local PII). Never auto-message. Distinct from `/followups` and `contacts.tsv`.
 
+### Daily Referral Connects (tactical — separate from Network)
+
+Evaluations tell you *whether* to apply; **Referrals** tells you *who* to connect with today at funnel employers.
+
+**Three different artifacts — do not merge the workflows:**
+
+| File / UI | Purpose |
+|-----------|---------|
+| **`/referrals`** + `node referral-daily.mjs` | **Daily ritual:** rotates 2 apply-funnel companies (Evaluated ≥ 4.0), discovers fresh 2nd-degree peers, logs invite status in `data/referral-connects.md`. |
+| `data/referral-outreach.md` | Static company-wise queue + manual LinkedIn search links (refresh from tracker after new evaluations). |
+| `data/network.md` + **Network** | Optional long-term relationship board (prospect → referral-ready). |
+| `data/Connections.csv` | Your existing 1st-degree export — warm intros / “already connected” filter only; **not** the daily queue. |
+
+**Daily loop (binding):**
+
+1. `node referral-daily.mjs plan` — see today’s rotation (2 companies).
+2. `node referral-daily.mjs run` — or web **Referrals → Run today’s radar** (needs `node local/india-scan/run.mjs --login linkedin`).
+3. Discovery aims for **≥3 mid-level IC peers per company** (Junior–Senior/Lead; founders/CEO/recruiter auto-skipped). Mark **Invited** / **Skip** / **Connected** in Referrals. **Fill funnel** on `/referrals` or `node referral-daily.mjs fill` for all Evaluated ≥4.0 employers.
+4. **No referral ask** on the invite. Optionally **Save prospect** on Network only if you want long-term nurture.
+5. Formal apply still via `apply` / tracker; referrals complement recruiter paths.
+
+Never auto-send LinkedIn invites or messages from scripts.
+
 ### Ordered daily wave (fast path)
 
 Canonical playbook: `docs/portal-expansion-plan.md` (numbered steps 1–14: setup → discover → run → shortlist → evaluate → CV → apply → contacts → cover letter → track). Board-by-board detail and regression lanes: `docs/portal-expansion-reference.md`. The web app mirrors the same steps under `/local`; after changing a `/local` page run `node local/restore-dashboard-local.mjs --sync`.
@@ -93,7 +116,8 @@ Canonical playbook: `docs/portal-expansion-plan.md` (numbered steps 1–14: setu
 3. Shortlist (optional) → data/pipeline.md — then pipeline waves of ~20 until empty
 4. /career-ops pipeline  → fit vs profile (paid)
 5. Keepers               → pdf → apply (stop before Submit) → email/contacto → set-status Applied
-6. Network               → log touches / advance stages / ask referral only when ready
+6. Referral connects      → /referrals or node referral-daily.mjs run (daily queue → data/referral-connects.md)
+7. Network (optional)     → long-term nurture in data/network.md; ask referral only when referral-ready
 ```
 
 ### india-scan (Phase 3b — low / zero LLM cost)

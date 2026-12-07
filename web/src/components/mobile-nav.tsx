@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
@@ -10,7 +10,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { WorkerPills } from "@/components/jobs/worker-pills";
 import { UsageMeter } from "@/components/usage-meter";
 import { instrumentSerif } from "@/lib/fonts";
-import { visibleNavItems, isActivePath } from "@/lib/nav-items";
+import { visibleNavItems } from "@/lib/nav-items";
+import { useNavActive } from "@/lib/use-nav-active";
 import { useJobs } from "@/components/jobs/job-store";
 
 // Mobile navigation (< md): a glass top bar + a right-side slide-over drawer that
@@ -36,6 +37,41 @@ const STYLE = `
 @media(prefers-reduced-motion:reduce){.co-mdrawer,.co-mscrim{transition:none}.co-pulse{animation:none}}
 @media print{.co-mnav,.co-mscrim,.co-mdrawer{display:none}}
 `;
+
+function MobileNavLink({
+  href,
+  label,
+  icon: Icon,
+  chip,
+  onNavigate,
+}: {
+  href: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  chip?: string;
+  onNavigate: () => void;
+}) {
+  const active = useNavActive(href);
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] transition-colors",
+        active ? "bg-brand-soft text-brand-text" : "text-muted hover:bg-surface-hover hover:text-foreground",
+      )}
+    >
+      <Icon className="size-5" />
+      {label}
+      {chip && (
+        <span className="ml-auto rounded-full border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
+          {chip}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
   const pathname = usePathname();
@@ -164,29 +200,16 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
         </div>
 
         <nav className="flex flex-col gap-1 px-3">
-          {visibleNavItems(followupsEnabled).map(({ href, label, icon: Icon, chip }) => {
-            const active = isActivePath(href, pathname);
-            return (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setOpen(false)}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] transition-colors",
-                  active ? "bg-brand-soft text-brand-text" : "text-muted hover:bg-surface-hover hover:text-foreground",
-                )}
-              >
-                <Icon className="size-5" />
-                {label}
-                {chip && (
-                  <span className="ml-auto rounded-full border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
-                    {chip}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
+          {visibleNavItems(followupsEnabled).map(({ href, label, icon, chip }) => (
+            <MobileNavLink
+              key={href}
+              href={href}
+              label={label}
+              icon={icon}
+              chip={chip}
+              onNavigate={() => setOpen(false)}
+            />
+          ))}
         </nav>
 
         <div className="px-3">

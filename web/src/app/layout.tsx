@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { connection } from "next/server";
 import { inter, instrumentSerif, instrumentSerifItalic } from "@/lib/fonts";
 import { AppShell } from "@/components/app-shell";
@@ -40,7 +41,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       className={`${inter.variable} ${instrumentSerif.variable} ${instrumentSerifItalic.variable}`}
     >
       <body className="font-sans antialiased">
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <Script id="career-ops-theme" strategy="beforeInteractive">
+          {THEME_SCRIPT}
+        </Script>
         <RouteProgressHost />
         <FontApplier />
         <ThemeProvider>

@@ -29,6 +29,8 @@ The main scripts and data files career-ops uses, with what each does. AGENTS.md 
 | `data/blacklist.md` | Do-not-apply companies (user layer, opt-in, never auto-populated; respected by `scan.mjs`, `discover-new-companies.mjs`/`discover-ats.mjs`, and the `auto-pipeline`/`oferta`/`apply` gates) |
 | `data/career-profile.yml` | Source-backed Master Career Profile (created after explicit CV-fact review) |
 | `data/Connections.csv` | LinkedIn connections export (user layer, gitignored third-party PII; read by `linkedin-join.mjs`, safe to delete after use) |
+| `data/referral-connects.md` | Daily Referral Connects queue — dated peer connect targets + invite status (user layer; written by `referral-daily.mjs` and `/referrals`) |
+| `data/referral-state.json` | Referral Connects rotation cursor + seen LinkedIn slugs (user layer) |
 | `data/contacts.tsv` | Job-search contact list — recruiters/hiring managers/peers saved from `contacto` (user layer, gitignored third-party PII) |
 | `data/follow-ups.md` | Follow-up history tracker |
 | `data/pipeline.md` | Inbox of pending URLs |
@@ -59,6 +61,7 @@ The main scripts and data files career-ops uses, with what each does. AGENTS.md 
 | `jd-skill-gap.mjs` | Zero-LLM JD skill classifier vs `cv.md`: existing / supportedByResume / gap; never auto-adds claims to `cv.md` (JSON or `--summary`) |
 | `keyword-match.mjs` | ATS keyword-coverage check — JD keywords (from a report) vs CV/HTML → coverage %, present/missing (diagnostic only, never injects keywords) |
 | `linkedin-join.mjs` | Warm-intro finder — joins a LinkedIn `Connections.csv` export against tracker + `portals.yml` companies to answer "do I know anyone here?"; zero-token, offline, read-only. Operational only: never a scoring input, never a content source (JSON, `--summary`, `--company <name>`, `--tsv`) |
+| `referral-daily.mjs` | Daily Referral Connects — rotates apply-funnel companies (Evaluated ≥ 4.0), discovers 2nd-degree peers via india-scan LinkedIn Chrome when available, appends to `data/referral-connects.md` (`plan`, `run`, `mark`, `status`; `--json`, `--refresh`) |
 | `negotiation-roi.mjs` | Salary-negotiation talking-point generator — anchors an ask in a quantified `interview-prep/story-bank.md` achievement, kept only if the same number also appears verbatim in `cv.md` (v1 safety gate), converted to an estimated annualized dollar value from an explicit wage/frequency input (never guessed); read-only, draft-only (JSON or `--summary`) |
 | `outcome.mjs` | Record application outcome, archive artifacts, and sync tracker (`node outcome.mjs <selector> <type>`) |
 | `paste-reply.mjs` | Manual/no-Gmail input into reply-watch classification — normalizes a pasted/file email (subject/from/body) and appends to `data/reply-candidates.json`; never overwrites entries, never classifies, never touches the tracker |
