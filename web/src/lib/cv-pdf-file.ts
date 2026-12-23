@@ -3,7 +3,7 @@ import path from "node:path";
 import { styledCvNames } from "@/lib/apply/ats-pdf.mjs";
 import { reportNumbersForCompany, resolveTailoredCv, trackerApplications } from "@/lib/apply/cv";
 import { keysHeldByOtherCompanies, matchesCompanyKeys, matchesTailoredCv, namesOtherReport, preferFoldedSlug, sortNewestFirst } from "@/lib/apply/cv-match.mjs";
-import { walkOutputEntries } from "../../../lib/output-layout.mjs";
+import { walkOutputEntries } from "@/lib/output-layout.mjs";
 import { careerOpsRoot, isRegularContainedFile, pdfPathStatusForReport } from "@/lib/career-ops";
 import { companySlug } from "@/lib/company-slug.mjs";
 import { TAILORED_CV_MISSING } from "@/lib/tailored-cv-ready.mjs";

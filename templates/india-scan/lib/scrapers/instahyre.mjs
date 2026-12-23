@@ -1,5 +1,6 @@
 import { BaseScraper } from '../scraper-base.mjs';
 import { sleep, jitteredDelay } from '../browser.mjs';
+import { enrichInstahyreJobsWithWorkex } from '../../../../lib/instahyre-public-job.mjs';
 
 /**
  * Instahyre — often Cloudflare-gated; works best after --login instahyre (persistent session).
@@ -70,11 +71,14 @@ class InstahyreScraper extends BaseScraper {
         let title = txt('h2.company-name') || txt('.employer-job-name');
         if (company && title.startsWith(`${company} - `)) title = title.slice(company.length + 3);
         if (!title) continue;
+        const body = (card?.innerText || '').replace(/\s+/g, ' ');
+        const expM = body.match(/\b\d{1,2}\s*[-–]\s*\d{1,2}\s*years?\b|\b\d{1,2}\+?\s*years?\s+exp/i);
         out.push({
           url: href,
           title,
           company,
           location: txt('.employer-locations').replace(/^Job available in\s*/i, ''),
+          experienceText: expM ? expM[0] : undefined,
         });
       }
       return out;
@@ -135,6 +139,22 @@ class InstahyreScraper extends BaseScraper {
       }
     } catch (err) {
       errors.push(err.message);
+    }
+
+    if (jobs.length && options.fetchInstahyreYoe === true) {
+      const before = jobs.filter((j) => j.experienceText).length;
+      console.log(`[${this.name}] fetching workex from public API for ${jobs.length} jobs…`);
+      await enrichInstahyreJobsWithWorkex(jobs, {
+        concurrency: options.instahyreYoeConcurrency ?? 2,
+        pauseMs: options.instahyreYoePauseMs ?? 450,
+        onProgress: (done, total) => {
+          if (done === total || done % 20 === 0) {
+            console.log(`[${this.name}] workex API ${done}/${total}`);
+          }
+        },
+      });
+      const after = jobs.filter((j) => j.experienceText).length;
+      console.log(`[${this.name}] workex resolved: ${after}/${jobs.length} (${before} from cards)`);
     }
 
     return { jobs, errors };

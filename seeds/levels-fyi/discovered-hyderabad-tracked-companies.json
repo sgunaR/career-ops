@@ -1,18 +1,18 @@
 {
-  "builtAt": "2026-12-23T01:32:54.470Z",
+  "builtAt": "2026-12-23T11:44:40.883Z",
   "source": "seeds/levels-fyi/hyderabad-companies.tsv",
   "note": "Feed scan via portals.yml tracked_companies_extra. Workday boards need hints and are skipped in batch (includeWorkday: false).",
-  "count": 6,
+  "count": 11,
   "lastRun": {
     "probed": 130,
-    "resolved": 6,
-    "unresolved": 124,
+    "resolved": 11,
+    "unresolved": 123,
     "blacklisted": 0
   },
   "entries": [
     {
       "name": "Accenture",
-      "careers_url": "https://accenture.bamboohr.com",
+      "careers_url": "https://accenture.bamboohr.com/careers",
       "enabled": true,
       "notes": "levels-fyi batch discover (bamboohr; 4 jobs at probe)"
     },
@@ -24,10 +24,16 @@
       "api": "https://boards-api.greenhouse.io/v1/boards/archer/jobs"
     },
     {
+      "name": "CBRE",
+      "careers_url": "https://join.com/companies/cbre",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (join; 15 jobs at probe)"
+    },
+    {
       "name": "Deliveroo",
       "careers_url": "https://job-boards.greenhouse.io/deliveroo",
       "enabled": true,
-      "notes": "levels-fyi batch discover (greenhouse; 181 jobs at probe)",
+      "notes": "levels-fyi batch discover (greenhouse; 182 jobs at probe)",
       "api": "https://boards-api.greenhouse.io/v1/boards/deliveroo/jobs"
     },
     {
@@ -38,7 +44,7 @@
     },
     {
       "name": "Save",
-      "careers_url": "https://save.bamboohr.com",
+      "careers_url": "https://save.bamboohr.com/careers",
       "enabled": true,
       "notes": "levels-fyi batch discover (bamboohr; 3 jobs at probe)"
     },
@@ -47,6 +53,34 @@
       "careers_url": "https://careers.smartrecruiters.com/servicenow",
       "enabled": true,
       "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Capgemini",
+      "careers_url": "https://career5.successfactors.eu/career?company=capgemitecP3&amp;clientId=jobs2web&amp;lang=en_US&amp;navBarLevel=MY_PROFILE",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; successfactors-classic; 50 jobs)",
+      "provider": "successfactors-classic"
+    },
+    {
+      "name": "Genpact",
+      "careers_url": "https://genpact.wd108.myworkdayjobs.com/External_Careers",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-workday; workday; 20 jobs)",
+      "provider": "workday"
+    },
+    {
+      "name": "NetApp",
+      "careers_url": "https://netapp.eightfold.ai/careers/join?domain=netapp.com",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; eightfold; 10 jobs)",
+      "provider": "eightfold"
+    },
+    {
+      "name": "Tezo",
+      "careers_url": "https://tezo.keka.com/careers/',targetContainer:",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; keka; 8 jobs)",
+      "provider": "keka"
     }
   ]
 }

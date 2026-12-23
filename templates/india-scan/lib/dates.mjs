@@ -9,6 +9,9 @@
  * timestamp — so "1 month ago" and "9 months ago" both fall well outside any
  * realistic freshness window and just need to sort as "old", not be exact.
  *
+ * Hirist puts "Posted N days ago" on `data-testid^="date_posted"`; that text is often
+ * outside the card's visible innerText blob, so scrapers must read the test id first.
+ *
  * @param {string} text
  * @param {number} [now]
  * @returns {number|undefined} epoch ms, or undefined if the text didn't match.

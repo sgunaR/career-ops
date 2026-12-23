@@ -9,7 +9,6 @@ export const INDIA_BOARDS = [
   "hirist",
   "indeed-india",
   "peerlist",
-  "wellfound",
 ] as const;
 
 export type IndiaBoard = (typeof INDIA_BOARDS)[number];
@@ -27,14 +26,19 @@ export type LocalToolAction =
   | "harvest-companies"
   | "reset-inbox"
   | "reset-evaluations"
+  | "reset-all"
   | "clean-liveness"
-  | "bootstrap-india";
+  | "bootstrap-india"
+  | "bootstrap-local"
+  | "bootstrap-local-reset"
+  | "levels-search-jobs";
 
 export type LocalToolsStatus = {
   available: boolean;
   root: string;
   indiaScan: boolean;
   indiaConfig: boolean;
+  scanAll: boolean;
   scanCompanies: boolean;
   scanCareer: boolean;
   scanAtsFull: boolean;
@@ -42,7 +46,10 @@ export type LocalToolsStatus = {
   harvestCompanies: boolean;
   resetInbox: boolean;
   resetEvaluations: boolean;
+  resetAll: boolean;
   cleanLiveness: boolean;
   bootstrap: boolean;
+  bootstrapLocal: boolean;
+  bootstrapLocalReset: boolean;
   boards: readonly string[];
 };

@@ -59,6 +59,12 @@ class NaukriScraper extends BaseScraper {
         company: pickText(['.comp-name', '.companyInfo .subTitle', 'a.subTitle', '.company-name']),
         location: pickText(['.loc-wrap .locWdth', '.loc', '.location', '.ni-job-tuple-icon-srp-location + span']),
         salary: pickText(['.sal-wrap span', '.salary', '.sal']),
+        experienceText:
+          pickText(['.exp', '.expwdth', '.row3 .exp', '.job-details span.exp', '[class*="exp"]']) ||
+          (() => {
+            const m = (card.innerText || '').match(/\b\d{1,2}\s*[-–—]?\s*\d{0,2}\s*(?:yrs?|years?)\b/i);
+            return m ? m[0] : undefined;
+          })(),
         url: pickHref(['a.title', '.title a', 'h2 a', 'a[href*="/job-listings"]', 'a[href*="-jobs-"]']),
         postedAtText: pickText(['.job-post-day']),
       };

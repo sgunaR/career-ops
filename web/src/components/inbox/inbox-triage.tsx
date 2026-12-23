@@ -8,7 +8,8 @@ import { useJobs } from "@/components/jobs/job-store";
 import type { AwaitingAge, InboxJob, TriageProfile } from "@/lib/career-ops";
 import type { AtsSource } from "@/lib/explore";
 import { ATS_SOURCES } from "@/lib/explore";
-import { daysSince, eligibilityFromLocation, seniorityFromTitle, sourceFromUrl, SENIORITY_ORDER, type Seniority } from "@/lib/inbox";
+import { inboxSearchHaystack, daysSince, eligibilityFromLocation, seniorityFromTitle, sourceFromUrl, SENIORITY_ORDER, type Seniority } from "@/lib/inbox";
+import { inboxChannelFromUrl, INBOX_CHANNEL_ORDER } from "@/lib/inbox-channel.mjs";
 import { LinkedInPaste } from "@/components/linkedin-paste";
 import { orderInbox } from "@/lib/core/inbox-rank.mjs";
 import { cursorAfterRemoval, inboxCommand, moveCursor, selectionWithout, typingFromTarget } from "@/lib/inbox-keys.mjs";
@@ -36,15 +37,23 @@ type UndoNotice = { label: string; fn: () => Promise<void>; busy?: boolean; erro
 // The inbox as a TRIAGE surface: Abundance → Triage → Shortlist → Opt-in Score.
 // Default is the best 20 fits (never the full wall). Newest is a view toggle; "Make default" saves the choice per browser.
 // Free facets + Save/Skip narrow the list. Only "Score shortlist" spends tokens.
+type InboxChannel = (typeof INBOX_CHANNEL_ORDER)[number];
+
 export function InboxTriage({
   inbox,
   ages = {},
   triage,
+  searchQuery,
+  onSearchQueryChange,
 }: {
   inbox: InboxJob[];
   ages?: Record<string, AwaitingAge>;
   triage?: TriageProfile;
+  /** When set (from Pipeline header), search syncs to `?q=` in the URL. */
+  searchQuery?: string;
+  onSearchQueryChange?: (value: string) => void;
 }) {
+  const searchControlled = onSearchQueryChange != null;
   const router = useRouter();
   // Stable references: the hooks below depend on them, and a fresh [] per render
   // would recompute every row on every render.
@@ -63,7 +72,11 @@ export function InboxTriage({
   const [sources, setSources] = useState<Set<AtsSource>>(() => new Set());
   const [seniorities, setSeniorities] = useState<Set<Seniority>>(() => new Set());
   const [locQ, setLocQ] = useState("");
-  const [kw, setKw] = useState("");
+  const [kwLocal, setKwLocal] = useState("");
+  const kw = searchControlled ? (searchQuery ?? "") : kwLocal;
+  const setKw = searchControlled ? onSearchQueryChange! : setKwLocal;
+  const [channels, setChannels] = useState<Set<InboxChannel>>(() => new Set());
+  const [eligibilityFilter, setEligibilityFilter] = useState<"all" | "ok" | "warn">("all");
   const [showAll, setShowAll] = useState(false);
   // Both start on the default so server and client render the same; the mount
   // effect loads this browser's saved default. Picking a sort only changes the
@@ -159,13 +172,22 @@ export function InboxTriage({
   // triages once (and Save/Skip/score, all keyed by URL, act on it coherently).
   const enriched = useMemo(() => {
     const seen = new Set<string>();
-    const out: { job: InboxJob; source: AtsSource | null; seniority: Seniority | null; age: number | null; eligibility: "ok" | "warn" | null }[] = [];
+    const out: {
+      job: InboxJob;
+      source: AtsSource | null;
+      channel: InboxChannel;
+      seniority: Seniority | null;
+      age: number | null;
+      eligibility: "ok" | "warn" | null;
+    }[] = [];
     for (const job of inbox) {
       if (seen.has(job.url)) continue;
       seen.add(job.url);
+      const source = sourceFromUrl(job.url);
       out.push({
         job,
-        source: sourceFromUrl(job.url),
+        source,
+        channel: inboxChannelFromUrl(job.url, source != null),
         seniority: seniorityFromTitle(job.role),
         age: daysSince(job.postedAt, now),
         eligibility: job.eligibility !== undefined ? job.eligibility : eligibilityFromLocation(job.location, authorizedRegions),
@@ -200,19 +222,32 @@ export function InboxTriage({
     for (const e of enriched) if (e.seniority && !hidden.includes(e.job.url)) set.add(e.seniority);
     return SENIORITY_ORDER.filter((s) => set.has(s));
   }, [enriched, hidden]);
+  const availChannels = useMemo(() => {
+    const set = new Set<InboxChannel>();
+    for (const e of enriched) if (!hidden.includes(e.job.url)) set.add(e.channel);
+    return INBOX_CHANNEL_ORDER.filter((c) => set.has(c));
+  }, [enriched, hidden]);
+  const showEligibilityFilter = useMemo(
+    () => enriched.some((e) => !hidden.includes(e.job.url) && (e.eligibility === "ok" || e.eligibility === "warn")),
+    [enriched, hidden],
+  );
 
   const filtered = useMemo(
     () =>
       enriched.filter((e) => {
         if (hidden.includes(e.job.url)) return false;
         if (within != null && (e.age == null || e.age > within)) return false;
+        if (channels.size && !channels.has(e.channel)) return false;
         if (sources.size && (!e.source || !sources.has(e.source))) return false;
         if (seniorities.size && (!e.seniority || !seniorities.has(e.seniority))) return false;
+        if (eligibilityFilter === "ok" && e.eligibility !== "ok") return false;
+        if (eligibilityFilter === "warn" && e.eligibility !== "warn") return false;
         if (locQ.trim() && !(e.job.location || "").toLowerCase().includes(locQ.trim().toLowerCase())) return false;
-        if (kw.trim() && !`${e.job.company} ${e.job.role}`.toLowerCase().includes(kw.trim().toLowerCase())) return false;
+        const needle = kw.trim().toLowerCase();
+        if (needle && !inboxSearchHaystack(e.job).includes(needle)) return false;
         return true;
       }),
-    [enriched, hidden, within, sources, seniorities, locQ, kw],
+    [enriched, hidden, within, channels, sources, seniorities, eligibilityFilter, locQ, kw],
   );
 
   // Fit order lives in core/inbox-rank.mjs. This is the only sort.
@@ -222,7 +257,14 @@ export function InboxTriage({
     fit: entry.job.fit ?? null,
   })), sortMode), [filtered, sortMode]);
 
-  const anyFacet = within != null || sources.size > 0 || seniorities.size > 0 || locQ.trim() !== "" || kw.trim() !== "";
+  const anyFacet =
+    within != null ||
+    channels.size > 0 ||
+    sources.size > 0 ||
+    seniorities.size > 0 ||
+    eligibilityFilter !== "all" ||
+    locQ.trim() !== "" ||
+    kw.trim() !== "";
   // Keep the batch cap with filters on too: filters sit under the list, so an
   // uncapped match set pushes what the filter did off screen.
   const capped = !showAll;
@@ -232,13 +274,13 @@ export function InboxTriage({
 
   useEffect(() => {
     setShowAll(false);
-  }, [within, sources, seniorities, locQ, kw]);
+  }, [within, channels, sources, seniorities, eligibilityFilter, locQ, kw]);
   // Chip/facet changes only — scrolling on every locQ/kw keystroke pulls the
   // focused text input out of view while the user is still typing.
   useEffect(() => {
-    if (within == null && sources.size === 0 && seniorities.size === 0) return;
+    if (within == null && channels.size === 0 && sources.size === 0 && seniorities.size === 0 && eligibilityFilter === "all") return;
     listTopRef.current?.scrollIntoView({ block: "nearest" });
-  }, [within, sources, seniorities]);
+  }, [within, channels, sources, seniorities, eligibilityFilter]);
   useEffect(() => {
     setCursor((index) => (visible.length === 0 ? -1 : index < 0 ? index : Math.min(index, visible.length - 1)));
   }, [visible.length]);
@@ -445,6 +487,40 @@ export function InboxTriage({
       {writeError && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-400">{writeError}</p>}
       {/* Keep recovery mounted when the last Skip refreshes to an empty inbox. */}
       <div hidden={inbox.length === 0}>
+      <FacetChips
+        within={within}
+        setWithin={setWithin}
+        sources={sources}
+        toggleSource={(s) => setSources((set) => { const n = new Set(set); n.has(s) ? n.delete(s) : n.add(s); return n; })}
+        seniorities={seniorities}
+        toggleSeniority={(s) => setSeniorities((set) => { const n = new Set(set); n.has(s) ? n.delete(s) : n.add(s); return n; })}
+        channels={channels}
+        toggleChannel={(c) => setChannels((set) => { const n = new Set(set); n.has(c) ? n.delete(c) : n.add(c); return n; })}
+        availChannels={availChannels}
+        eligibility={eligibilityFilter}
+        setEligibility={setEligibilityFilter}
+        showEligibilityFilter={showEligibilityFilter}
+        locQ={locQ}
+        setLocQ={setLocQ}
+        kw={kw}
+        setKw={setKw}
+        showSearchField={!searchControlled}
+        availSources={availSources}
+        availSeniorities={availSeniorities}
+        resultCount={filtered.length}
+        totalCount={enriched.length - hiddenCount}
+        anyActive={anyFacet}
+        onClear={() => {
+          setWithin(null);
+          setChannels(new Set());
+          setSources(new Set());
+          setSeniorities(new Set());
+          setEligibilityFilter("all");
+          setLocQ("");
+          setKw("");
+        }}
+      />
+
       {/* batch header: fresh/filtered slice by default; "See all" lifts the cap */}
       <div ref={listTopRef} className="mt-4 flex items-baseline justify-between gap-3">
         <p className="text-sm font-medium text-foreground">
@@ -542,24 +618,6 @@ export function InboxTriage({
       </div>
       <LinkedInPaste />
       <div hidden={inbox.length === 0}>
-      <FacetChips
-        within={within}
-        setWithin={setWithin}
-        sources={sources}
-        toggleSource={(s) => setSources((set) => { const n = new Set(set); n.has(s) ? n.delete(s) : n.add(s); return n; })}
-        seniorities={seniorities}
-        toggleSeniority={(s) => setSeniorities((set) => { const n = new Set(set); n.has(s) ? n.delete(s) : n.add(s); return n; })}
-        locQ={locQ}
-        setLocQ={setLocQ}
-        kw={kw}
-        setKw={setKw}
-        availSources={availSources}
-        availSeniorities={availSeniorities}
-        resultCount={filtered.length}
-        totalCount={enriched.length - hiddenCount}
-        anyActive={anyFacet}
-        onClear={() => { setWithin(null); setSources(new Set()); setSeniorities(new Set()); setLocQ(""); setKw(""); }}
-      />
       <p className="mt-3 text-xs text-faint">{t("j and k move. s saves. x skips. Shift+X skips the checked rows.")}</p>
       </div>
 

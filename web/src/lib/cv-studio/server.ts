@@ -9,7 +9,7 @@ import { dataFolderMissingMessage, unsafeDataRootMessage } from "@/lib/core/data
 import { atomicWrite } from "@/lib/core/safe-write";
 import { resolvePdfIndexPath } from "@/lib/core/pdf-index";
 import { matchesTailoredCv, sortNewestFirst } from "@/lib/apply/cv-match.mjs";
-import { walkOutputEntries } from "../../../lib/output-layout.mjs";
+import { walkOutputEntries } from "@/lib/output-layout.mjs";
 import { markTrackerReady, spawnGeneratePdf, undeliveredRenderError } from "@/lib/pdf-render.mjs";
 import { escapeHtml, htmlText, parseBlocks, renderBlocks, type BlockTree } from "./html-blocks.mjs";
 import { parseBaseCv } from "./base-cv.mjs";

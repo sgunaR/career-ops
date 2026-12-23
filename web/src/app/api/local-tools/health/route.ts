@@ -3,10 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { careerOpsRoot } from "@/lib/career-ops";
+import { getAtsCoverage } from "@/lib/ats-coverage.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** India Playwright canaries (~1 min) or the outside-India audit (~30 s). */
+/** India Playwright canaries (~1 min) or ATS audit (can be several minutes). */
 export const maxDuration = 600;
 
 type BoardStatus =
@@ -26,27 +27,21 @@ type BoardRow = {
   name: string;
   status: BoardStatus;
   detail: string;
-  lane: "india" | "outside";
+  lane: "india" | "ats";
 };
 
 type Group = { id: string; label: string; hint: string; boards: BoardRow[] };
 
-// Shape written by local/audit-outside.mjs --stdout-json (only the fields used here).
-type AuditResult = {
-  name: string;
-  provider: string | null;
-  transport: string | null;
-  error?: string;
-  raw?: number;
-  funnel?: { raw: number; keepers: number };
-  flags: string[];
-  notes?: string[];
-};
-type AuditPayload = { results: AuditResult[]; off: { name: string; notes: string }[] };
+type HealthLane = "india" | "ats";
 
-// Grouping is by entry name: several entries share the provider "local-parser".
-const STARTUP_NAMES = new Set(["a16z speedrun talent", "top startups", "hacker news who is hiring"]);
-const CAREER_NAMES = new Set(["sap", "ey", "advance auto parts"]);
+type AuditPortalRow = {
+  name: string;
+  provider: string;
+  verdict: string;
+  count: number | null;
+  detail: string;
+  careers_url?: string;
+};
 
 function runNode(script: string, args: string[], timeoutMs: number): Promise<string> {
   const root = careerOpsRoot();
@@ -54,7 +49,7 @@ function runNode(script: string, args: string[], timeoutMs: number): Promise<str
     execFile(
       "node",
       [script, ...args],
-      { cwd: root, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
+      { cwd: root, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 },
       (_e, out) => resolve(out || ""),
     );
   });
@@ -63,10 +58,6 @@ function runNode(script: string, args: string[], timeoutMs: number): Promise<str
 function parseIndiaStdout(stdout: string): BoardRow[] {
   const rows: BoardRow[] = [];
   for (const line of stdout.split("\n")) {
-    // ✅ naukri — naukri (20 cards, logged in)
-    // 🟡 indeed-india — auth / bot challenge
-    // ❌ linkedin — 0 cards (selectors or empty)
-    // ⏳ apna — not implemented yet
     const m = line.match(/^\s*(✅|🟡|❌|⏳|⏭)\s+(\S+)\s+—\s+(.*)$/);
     if (!m) continue;
     const icon = m[1];
@@ -87,35 +78,47 @@ function parseIndiaStdout(stdout: string): BoardRow[] {
   return rows;
 }
 
-/** One audit result → one health row: broken / empty / needs-a-look / live. */
-function auditRow(r: AuditResult): BoardRow {
-  const transport = r.transport ? `${r.transport}: ` : "";
-  if (r.error) {
-    return { name: r.name, status: "broken", detail: `${transport}${r.error}`, lane: "outside" };
+function auditPortalToRow(r: AuditPortalRow): BoardRow {
+  const prov = r.provider ? `${r.provider}: ` : "";
+  let status: BoardStatus = "unknown";
+  switch (r.verdict) {
+    case "ok":
+      status = "live";
+      break;
+    case "empty":
+      status = "empty";
+      break;
+    case "small":
+      status = "warn";
+      break;
+    case "no-provider":
+    case "error":
+      status = "broken";
+      break;
+    default:
+      status = "warn";
   }
-  if (r.raw === 0) {
-    return { name: r.name, status: "empty", detail: `${transport}returned 0 jobs`, lane: "outside" };
-  }
-  const summary = `${r.raw ?? 0} jobs read, ${r.funnel?.keepers ?? 0} match your filters`;
-  if (r.flags.length > 0) {
-    const more = r.flags.length > 1 ? ` (+${r.flags.length - 1} more)` : "";
-    return { name: r.name, status: "warn", detail: `${r.flags[0]}${more}. ${summary}`, lane: "outside" };
-  }
-  const note = r.notes?.length ? `. Note: ${r.notes[0]}` : "";
-  return { name: r.name, status: "live", detail: `${transport}${summary}${note}`, lane: "outside" };
+  return {
+    name: r.name,
+    status,
+    detail: `${prov}${r.detail}`,
+    lane: "ats",
+  };
 }
 
-const NOT_PROBED = (name: string, detail: string): BoardRow => ({ name, status: "unchecked", detail, lane: "outside" });
+function resolveLane(raw: string | null): HealthLane {
+  if (raw === "india") return "india";
+  // `outside` was the old careers-tab lane; map it to ATS monitoring.
+  return "ats";
+}
 
 /**
- * Board health, one lane at a time so a page only ever shows its own boards:
- *   ?lane=india   → local/india-scan/health.mjs (Playwright canaries)
- *   ?lane=outside → local/audit-outside.mjs: fetches every source through the real provider
- *                   or local parser and checks the DATA (dates, duplicates, region-locking,
- *                   funnel), grouped into Startups / Remote job boards / Career pages
+ * Board health, one lane at a time:
+ *   ?lane=india → local/india-scan/health.mjs
+ *   ?lane=ats   → audit-portals.mjs --json (tracked_companies + job_boards in portals.yml)
  */
 export async function GET(req: NextRequest) {
-  const lane = req.nextUrl.searchParams.get("lane") === "outside" ? "outside" : "india";
+  const lane = resolveLane(req.nextUrl.searchParams.get("lane"));
   const root = careerOpsRoot();
 
   if (lane === "india") {
@@ -128,6 +131,7 @@ export async function GET(req: NextRequest) {
       indiaAvailable,
       portalsAvailable: false,
       portalsConfigured: false,
+      levelsSeedCompanies: null,
       groups: [
         {
           id: "india",
@@ -139,49 +143,59 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const audit = path.join(root, "local", "audit-outside.mjs");
-  const portalsAvailable = fs.existsSync(audit);
+  const auditScript = path.join(root, "audit-portals.mjs");
   const portalsConfigured = fs.existsSync(path.join(root, "portals.yml"));
+  const portalsAvailable = fs.existsSync(auditScript);
+  const coverage = getAtsCoverage(root);
+
   if (!portalsAvailable || !portalsConfigured) {
-    return Response.json({ available: false, lane, indiaAvailable: false, portalsAvailable, portalsConfigured, groups: [] });
+    return Response.json({
+      available: false,
+      lane,
+      indiaAvailable: false,
+      portalsAvailable,
+      portalsConfigured,
+      levelsSeedCompanies: coverage.levelsRegistry,
+      coverage,
+      groups: [],
+    });
   }
 
-  let payload: AuditPayload | null = null;
+  let rows: AuditPortalRow[] = [];
   try {
-    payload = JSON.parse(await runNode(audit, ["--stdout-json"], 240_000)) as AuditPayload;
+    const raw = await runNode(auditScript, ["--json"], 540_000);
+    const parsed = JSON.parse(raw) as AuditPortalRow[] | { rows: AuditPortalRow[] };
+    rows = Array.isArray(parsed) ? parsed : (parsed.rows ?? []);
   } catch {
-    payload = null; // the audit crashed: the panel says so instead of showing an empty list
+    rows = [];
   }
 
-  const startups: BoardRow[] = [];
-  const remote: BoardRow[] = [];
-  const careers: BoardRow[] = [];
-  const place = (row: BoardRow) => {
-    const key = row.name.toLowerCase();
-    (STARTUP_NAMES.has(key) ? startups : CAREER_NAMES.has(key) ? careers : remote).push(row);
-  };
-  for (const r of payload?.results ?? []) place(auditRow(r));
-  for (const o of payload?.off ?? []) {
-    place({ name: o.name, status: "off", detail: o.notes || "switched off in portals.yml", lane: "outside" });
-  }
-
-  // Lists with no live feed: shown so nothing looks "missing", but honestly not probed.
-  startups.push(
-    NOT_PROBED("Y Combinator companies", "a company list, not a job feed; test it with a dry-run in 2A"),
-    NOT_PROBED("YC + a16z companies", "a company list, not a job feed; test it with a dry-run in 2A"),
-    NOT_PROBED("Recently funded companies", "a review list; nothing to probe"),
-  );
+  const boards = rows.map(auditPortalToRow);
+  const needsAttention = boards.filter((b) => b.status !== "live" && b.status !== "unchecked");
+  const healthy = boards.filter((b) => b.status === "live");
 
   return Response.json({
-    available: payload !== null,
+    available: rows.length > 0,
     lane,
     indiaAvailable: false,
     portalsAvailable,
     portalsConfigured,
+    levelsSeedCompanies: coverage.levelsRegistry,
+    coverage,
+    auditedCount: rows.length,
     groups: [
-      { id: "startups", label: "Startups", hint: "boards + company lists", boards: startups },
-      { id: "remote", label: "Remote job boards", hint: "data checks: dates, duplicates, region-locking", boards: remote },
-      { id: "careers", label: "Company career pages", hint: "SAP audited even though it is off in portals.yml", boards: careers },
+      {
+        id: "attention",
+        label: "Needs a look",
+        hint: "non-ok verdict from audit-portals.mjs",
+        boards: needsAttention,
+      },
+      {
+        id: "healthy",
+        label: "Healthy ATS boards",
+        hint: "ok verdict — posting counts from a live probe",
+        boards: healthy,
+      },
     ] satisfies Group[],
   });
 }

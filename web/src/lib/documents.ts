@@ -4,7 +4,7 @@ import path from "node:path";
 import { parsePdfManifestRows } from "./apply/cv-selection.mjs";
 import { inlineDisposition } from "./content-disposition.mjs";
 import { presentDocument } from "./document-title.mjs";
-import { walkOutputEntries } from "../../../lib/output-layout.mjs";
+import { walkOutputEntries } from "@/lib/output-layout.mjs";
 
 export type DocumentKind = "cv" | "cover" | "unknown";
 

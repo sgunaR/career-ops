@@ -44,7 +44,7 @@
  * useful for fresh postings, and stale results would flood the pipeline.
  *
  * Usage:
- *   node scan-ats-full.mjs                      # scan all ATS directories, last 3 days
+ *   node scan-ats-full.mjs                      # scan all ATS directories, last 10 days (cap)
  *   node scan-ats-full.mjs --since 7            # postings from the last 7 days
  *   node scan-ats-full.mjs --ats greenhouse,workday  # subset of sources
  *   node scan-ats-full.mjs --history-seeds --ats successfactors # scan history-derived boards
@@ -67,6 +67,7 @@ import { createHash } from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { loadYaml } from './lib/yaml-document.mjs';
+import { resolveAtsPostingAgeDays } from './lib/ats-recency.mjs';
 import { ignoredSettings, warnIgnoredSettings } from './lib/scan-settings.mjs';
 import { renameSyncWithRetry, writeFileAtomic } from './tracker-utils.mjs';
 
@@ -797,7 +798,7 @@ const KNOWN_FLAGS = [
 const VALUE_FLAGS = ['--since', '--limit', '--ats', '--vendors', '--skip-vendors', '--seeds', '--md-out'];
 
 const USAGE = `Usage:
-  node scan-ats-full.mjs                      # scan all ATS directories, last 3 days
+  node scan-ats-full.mjs                      # scan all ATS directories, last 10 days (cap)
   node scan-ats-full.mjs --since 7            # postings from the last 7 days
   node scan-ats-full.mjs --ats greenhouse,workday  # subset of sources
   node scan-ats-full.mjs --vendors paylocity   # same as --ats: only these sources
@@ -853,13 +854,13 @@ export function parseArgs(argv) {
   // cutoff in the FUTURE so nothing was ever eligible, which reads exactly like
   // "no new postings"; `--since 1e400` became Infinity → an -Infinity cutoff,
   // i.e. no window at all. Only the DEFAULT stays local: absent --since means
-  // 3 days here, where scan.mjs means no bound.
+  // ATS_MAX_POSTING_AGE_DAYS here (see lib/ats-recency.mjs), where scan.mjs means no bound.
   const sinceArg = parseSinceDays(args);
   if (sinceArg.error) {
     console.error(`Error: ${sinceArg.error}`);
     process.exit(1);
   }
-  const sinceDays = sinceArg.days ?? 3;
+  const sinceDays = resolveAtsPostingAgeDays(sinceArg.days);
   // The same rule --since follows (#2498): a malformed operand is an error,
   // never a silent default. `Number(...) || Infinity` turned `--limit abc`,
   // `--limit 0`, a typo like `--limit 1O`, and a bare `--limit` into an

@@ -6,7 +6,7 @@ import { companySlug } from "@/lib/company-slug.mjs";
 import { reportNumberFromCell } from "./cv-selection.mjs";
 import { trackerApplications } from "@/lib/apply/cv";
 import { hasToken, isStandardName, keysHeldByOtherCompanies, matchesCompanyKeys, matchesTailoredCover, preferFoldedSlug, sortNewestFirst, standardKind } from "./cv-match.mjs";
-import { walkOutputEntries } from "../../../lib/output-layout.mjs";
+import { walkOutputEntries } from "@/lib/output-layout.mjs";
 
 /** The length generate-cover-letter.mjs truncates a role slug to when it builds
  *  a default output filename (`role.slice(0, 30)`). A role longer than this is

@@ -1,0 +1,28 @@
+# Optional — copy to config/levels-fyi-search.yml (user layer).
+# Overrides auto-detection from india-scan keywords / portals title_filter.
+
+# Levels location slug (preferred). If omitted, resolves via MCP search-locations
+# using location_label / india-scan / profile city.
+# location_slug: greater-hyderabad-area
+
+location_label: Hyderabad
+
+# Role queries sent to Levels.fyi search-jobs (omit to auto-load from india-scan or portals.yml).
+# queries:
+#   - devops engineer
+#   - full stack engineer
+#   - sap btp consultant
+
+max_queries: 15
+limit: 25
+max_pages_per_query: 4
+# Recency for Levels MCP + pipeline ingest only (max 10; India scan / npm run scan unchanged).
+# posted_within_days: 10
+
+# Inbox writes (data/pipeline.md + scan-history `added` rows only by default).
+pipeline:
+  # tracked-roles (default): same gate as npm run scan — portals.yml title_filter on the JOB TITLE
+  # trust-levels-search: opt-in breadth — any Levels MCP query hit (title not checked)
+  # none: location + age only (not recommended)
+  title_gate: tracked-roles
+  record_skips_in_history: false

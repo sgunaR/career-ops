@@ -27,8 +27,12 @@ const ACTIONS = new Set<LocalToolAction>([
   "harvest-companies",
   "reset-inbox",
   "reset-evaluations",
+  "reset-all",
   "clean-liveness",
   "bootstrap-india",
+  "bootstrap-local",
+  "bootstrap-local-reset",
+  "levels-search-jobs",
 ]);
 
 export async function POST(req: NextRequest) {
@@ -63,6 +67,16 @@ export async function POST(req: NextRequest) {
     cli: bodyCli || rememberedCli || undefined,
     confirm: body.confirm === true,
     pipelineOnly: body.pipelineOnly === true,
+    historyOnly: body.historyOnly === true,
+    runsOnly: body.runsOnly === true,
+    livenessOnly: body.livenessOnly === true,
+    alsoPortalHealth: body.alsoPortalHealth === true,
+    reportsOnly: body.reportsOnly === true,
+    trackerOnly: body.trackerOnly === true,
+    alsoTrackerAdditions: body.alsoTrackerAdditions === true,
+    alsoOutput: body.alsoOutput === true,
+    keepOutput: body.keepOutput === true,
+    keepTrackerAdditions: body.keepTrackerAdditions === true,
   };
 
   let cmd: ReturnType<typeof buildLocalToolCommand>;

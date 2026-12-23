@@ -9,7 +9,6 @@ const destinations = /** @type {const} */ ([
   { href: "/scheduled-scans", label: "Scheduled scans", icon: "CalendarClock" },
   { href: "/pipeline", label: "Pipeline", icon: "ListChecks" },
   { href: "/referrals", label: "Referrals", icon: "UserPlus" },
-  { href: "/network", label: "Network", icon: "Users" },
   { href: "/followups", label: "Follow-ups", icon: "Send" },
   { href: "/portals", label: "Portals", icon: "Radar" },
   { href: "/analytics", label: "Analytics", icon: "BarChart3" },
@@ -58,7 +57,7 @@ export function isAllowedPath(value, followupsEnabled = false) {
   // Only actual detail routes may add segments to a sidebar destination.
   return path === "/apply" || path === "/pipeline/compare"
     || path === "/local" || path.startsWith("/local/")
-    || path === "/referrals" || path === "/network"
+    || path === "/referrals"
     || path === "/telemetry" || path === "/open-source" || path === "/gsoc"
     || /^\/pipeline\/\d+(?:\/(?:apply|cv-studio))?$/.test(path)
     || /^\/jobs(?:\/[^/\\]+)?$/.test(path);

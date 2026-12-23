@@ -82,14 +82,22 @@ export class LinkedInScraper extends BaseScraper {
           await sleep(1200);
 
           const cards = await page.evaluate(() =>
-            [...document.querySelectorAll('.base-search-card')].map((c) => ({
-              title: c.querySelector('.base-search-card__title')?.textContent?.trim(),
-              company: c.querySelector('.base-search-card__subtitle')?.textContent?.trim(),
-              location: c.querySelector('.job-search-card__location')?.textContent?.trim(),
-              url: c.querySelector('a.base-card__full-link')?.href?.split('?')[0],
-              // Date-only (no time-of-day), e.g. "2026-09-26" — exact, unlike the "X ago" text.
-              postedAtIso: c.querySelector('time')?.getAttribute('datetime'),
-            })),
+            [...document.querySelectorAll('.base-search-card')].map((c) => {
+              const text = (c.innerText || '').replace(/\s+/g, ' ');
+              const expM = text.match(
+                /\b\d{1,2}\+?\s*years?\b(?!\s*(?:ago|old))|(?:\d{1,2}\s*[-–]\s*\d{1,2})\s*years?\b/i,
+              );
+              const meta = c.querySelector('ul.job-search-card__metadata, .base-search-card__metadata');
+              const metaExp = meta?.textContent?.match(/\d{1,2}\+?\s*yrs?/i);
+              return {
+                title: c.querySelector('.base-search-card__title')?.textContent?.trim(),
+                company: c.querySelector('.base-search-card__subtitle')?.textContent?.trim(),
+                location: c.querySelector('.job-search-card__location')?.textContent?.trim(),
+                url: c.querySelector('a.base-card__full-link')?.href?.split('?')[0],
+                experienceText: metaExp?.[0] || expM?.[0] || undefined,
+                postedAtIso: c.querySelector('time')?.getAttribute('datetime'),
+              };
+            }),
           );
           console.log(`[${this.name}] ${cards.length} cards`);
           if (cards.length < 10) break; // last page of results
@@ -98,7 +106,15 @@ export class LinkedInScraper extends BaseScraper {
             if (!c.url || !c.title || seen.has(c.url)) continue;
             seen.add(c.url);
             const postedAt = c.postedAtIso ? Date.parse(c.postedAtIso) : NaN;
-            jobs.push({ source: this.name, url: c.url, title: c.title, company: c.company, location: c.location, postedAt: Number.isFinite(postedAt) ? postedAt : undefined });
+            jobs.push({
+              source: this.name,
+              url: c.url,
+              title: c.title,
+              company: c.company,
+              location: c.location,
+              experienceText: c.experienceText,
+              postedAt: Number.isFinite(postedAt) ? postedAt : undefined,
+            });
           }
         } catch (err) {
           errors.push(`${location} page ${pageNum}: ${err.message}`);

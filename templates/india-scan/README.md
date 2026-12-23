@@ -92,7 +92,7 @@ Every board uses the same metadata from `portals.yml` **after** scrape:
 - `title_filter` — positive/negative title keywords  
 - `location_filter` — Remote / India metros / etc. (your current allow list keeps **both** remote and city roles)
 
-Also: URL dedup vs `scan-history.tsv`, and same-run company+role dedup across boards (Naukri and LinkedIn listing the same opening count as one).
+Also: URL + company+role dedup via `lib/inbox-offer-dedup.mjs` (same rules as `npm run scan`) — pipeline, scan-history, tracker, Levels ingest, and a second ATS career scan all share one dedup space; Naukri vs LinkedIn vs employer careers URL for the same title at the same company counts once.
 
 Posting age uses `portals.yml` `max_posting_age_hours` (hard cutoff, currently 24h) after scrape. Boards that expose a freshness facet also request the last day on the search URL itself:
 
@@ -106,6 +106,8 @@ Posting age uses `portals.yml` `max_posting_age_hours` (hard cutoff, currently 2
 | Indeed | `fromage=1` |
 | Instahyre / Wellfound / Peerlist | no day facet on the site — age text on the card + `max_posting_age_hours` |
 
+**Experience (card YoE):** when `portals.yml` `experience_filter` is on (and `candidate.years_of_experience` or `years_experience` in `config/profile.yml`), india-scan reads years from listing cards and drops rows above your band when `action: drop`. Only boards listed in `experience_filter.india_card_drop_boards` drop by default (`naukri`, `hirist`, `peerlist`, `cutshort`, `foundit`, `instahyre`). **Instahyre** enriches each job from `GET /api/v1/employer_public_jobs/:id/` (`workex_min` / `workex_max`) when `experience_filter` is on (`instahyre_fetch_yoe: true` in `config.yml`). `linkedin`, `indeed-india`, and `wellfound` still parse list cards only unless you add them to that list. Hirist also sets `maxexp` on the search URL from your band.
+
 Not applied yet by india-scan (only by `npm run scan`): `salary_filter`.
 
 **Remote-only tip:** tighten `location_filter.allow` to `Remote` / `Anywhere` / `Worldwide`. LinkedIn can also set `linkedin_remote_only: true` in `config.yml` (search facet). Foundit/Hirist/Indeed still *search* a city from config, then location_filter drops non-matches.
@@ -118,7 +120,7 @@ Edit `local/india-scan/config.yml` (created from `config.example.yml` on first r
 
 - `max_pages` — default page count when `--max-pages` is omitted  
 - `boards` — used only when you omit `--board` / `--boards` / `--all`
-- Where to search (all default to **all of India**; a city narrows it): `linkedin_locations` (a list; any text is searched as typed, there is no "worldwide"), `naukri_location`, `foundit_city`, `hirist_location`, `indeed_location`, `instahyre_location`, `cutshort_location`, `wellfound_location`
+- Where to search (defaults to **Hyderabad**; use `India` or blank on a board only for all-India again): `linkedin_locations`, `naukri_location`, `foundit_city`, `hirist_location`, `indeed_location`, `instahyre_location`, `cutshort_location`, `wellfound_location`
 - `linkedin_remote_only` / `linkedin_days` — remote-only facet; days back (default `1` = past 24 hours)
 - `peerlist_india_only` — Peerlist cannot filter by place, so keep only India / worldwide-remote rows
 
@@ -140,7 +142,7 @@ Each board is searched the way the site itself does it, checked against the live
 
 Browser: real **Chrome** (falls back to Edge, then the bundled Chromium). Akamai refuses the bundled Chromium outright (foundit "Access Denied" even on its home page). Force one with `INDIA_SCAN_BROWSER=chromium|chrome|msedge`.
 
-The new-offer cap (`max_new_offers`) is shared round-robin across boards, so the first boards cannot use it all up.
+`max_new_offers`: omit or set `0` for **no cap**; a positive number limits round-robin intake across boards so early boards cannot starve later ones.
 
 ## Implemented boards
 

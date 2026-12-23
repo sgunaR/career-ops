@@ -67,6 +67,7 @@ export class BaseScraper {
                 company: jobData.company,
                 location: jobData.location,
                 salary: jobData.salary,
+                experienceText: jobData.experienceText,
                 // A scraper may hand back an already-resolved postedAt (epoch ms), or the raw
                 // "5 days ago" text off the card, converted here so every BaseScraper subclass
                 // gets it for free.

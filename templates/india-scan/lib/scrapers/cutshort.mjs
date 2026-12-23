@@ -78,13 +78,19 @@ class CutshortScraper extends BaseScraper {
           const at = lines.findIndex((l) => /^apply now$/i.test(l));
           const next = at >= 0 ? lines[at + 1] || '' : '';
           const location = /yrs|lpa|₹|\d/.test(next) ? '' : next;
-          if (title) out.push({ url, title, company, location });
+          const expM = (card.innerText || '').match(
+            /\b\d{1,2}\s*-\s*\d{1,2}\s*yrs?\b|\b\d{1,2}\s*\+\s*yrs?\b/gi,
+          );
+          const experienceText = expM ? expM[0] : undefined;
+          if (title) out.push({ url, title, company, location, experienceText });
         }
         return out;
       });
 
       console.log(`[${this.name}] ${cards.length} cards`);
-      for (const c of cards) jobs.push({ source: this.name, ...c });
+      for (const c of cards) {
+        jobs.push({ source: this.name, ...c });
+      }
     } catch (err) {
       errors.push(err.message);
     }

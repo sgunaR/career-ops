@@ -10,7 +10,29 @@ You still need **your own profile + CV** and a one-time **local toolkit** bootst
 git clone https://github.com/sgunaR/career-ops.git
 cd career-ops
 git checkout feature/sguna-customizations
+npm install
+cd web && npm install && cd ..
+npx playwright install chromium
+node doctor.mjs --json          # expect onboardingNeeded until you edit profile + CV (§3)
+node templates/india-scan/bootstrap.mjs
+node templates/cv-smallcaps/bootstrap.mjs   # optional, for smallcaps PDF path
+cd web && npm run dev             # http://localhost:3000/local/setup
 ```
+
+**Checkout name:** use branch **`feature/sguna-customizations`** (there is no separate `sguna-customizations` branch).
+
+### One-page checklist (no blockers)
+
+| Step | Command / file |
+|------|----------------|
+| 1. Branch + deps | Above clone block |
+| 2. Your facts | `config/profile.yml` + `cv.md` (§3) |
+| 3. Local scanners | `node templates/india-scan/bootstrap.mjs` |
+| 4. Board logins | `node local/india-scan/run.mjs --login naukri` (etc.) |
+| 5. Optional config copies | `templates/config/*.example.yml` → `config/` (Levels search / ATS scan) |
+| 6. India scan | `node local/india-scan/run.mjs --board naukri --max-pages 1` |
+| 7. ATS / remote scan | `npm run scan` (uses Hyderabad boards in `portals.yml`; §4b) |
+| 8. Inbox | `data/pipeline.md` → career-ops **pipeline** in chat or `/pipeline` |
 
 ---
 
@@ -225,6 +247,47 @@ node local/india-scan/run.mjs --login linkedin
 
 Browser opens → log in → press Enter in the terminal.
 
+**After `git pull` on this branch:** re-run `node templates/india-scan/bootstrap.mjs` when `templates/india-scan/` changed (your `local/india-scan/config.yml` is kept).
+
+### 4b. Optional bootstraps & maintenance
+
+```bash
+node templates/local/bootstrap.mjs        # local parsers / Himalayas helpers → local/ (if you use outside-india tools)
+node templates/local-reset/bootstrap.mjs  # pull-safe reset scripts → local/maintenance/ (web Setup → Maintenance)
+```
+
+### 4c. Levels.fyi + Hyderabad ATS boards (this fork)
+
+`portals.yml` on this branch points **`tracked_companies_extra`** at:
+
+`seeds/levels-fyi/discovered-hyderabad-tracked-companies.json`
+
+That file lists employers whose **ATS `careers_url`** was resolved from the Hyderabad company list (`hyderabad-companies.tsv`). **`npm run scan`** only hits boards in that JSON plus `tracked_companies` in `portals.yml`.
+
+**Seeds vs runtime (do not commit runtime under `seeds/levels-fyi/`):**
+
+| Keep in git (or re-download) | Regenerated locally — safe to delete |
+|------------------------------|--------------------------------------|
+| `companies-full.tsv` / `.json` | `discover-loop.log`, `discover-hyderabad-deep.log` |
+| `hyderabad-companies.tsv` | `discover-batch-state.json`, `discover-unresolved.jsonl` |
+| `hyderabad-levels-jobs.json`, `hyderabad-open-jobs-employers.tsv` | `jobs-pages/*.json`, `levels-search-companies.*` |
+| `discovered-hyderabad-tracked-companies.json` (small; ships on branch) | `discovered-tracked-companies.json` (65k probe output) |
+
+**Refresh Hyderabad employer list** (more companies → more ATS probes):
+
+```bash
+# Optional: copy templates/config/levels-fyi-search.example.yml → config/levels-fyi-search.yml
+npm run levels:search-jobs
+node batch/levels-fyi-harvest-hyderabad-jobs.mjs
+node batch/levels-fyi-build-hyderabad.mjs
+npm run discover:levels-batch -- --hyderabad --concurrency 16
+npm run scan
+```
+
+**Experience band (India cards):** `portals.yml` `experience_filter` + `target_roles.years_experience` in `config/profile.yml`. **Instahyre** needs YoE from the public job API (see `templates/india-scan/README.md`). After template updates, bootstrap india-scan before scanning Instahyre.
+
+Details: [`seeds/levels-fyi/README.md`](seeds/levels-fyi/README.md)
+
 ---
 
 ## 5. Run the dashboard
@@ -257,8 +320,12 @@ npm run verify:india          # if script exists after bootstrap
 # India scan (one board first)
 node local/india-scan/run.mjs --board naukri --max-pages 1
 
-# Remote / ATS boards from portals.yml
+# Remote / ATS boards (Hyderabad extra boards + portals.yml)
 npm run scan
+npm run scan -- --skip-discover    # scan only, no new ATS probes
+
+# Re-probe Hyderabad ATS URLs only
+npm run discover:levels-batch -- --hyderabad --concurrency 16
 
 # Review shortlist
 # edit data/pipeline.md  →  then in chat: process the pipeline
@@ -311,7 +378,7 @@ git merge upstream/main
 **OK to commit (team):** `portals.yml`, modes, providers, docs.  
 **Example profile/CV:** already in the repo as Guna’s reference — only push changes to them if the team wants a new shared example.
 
-**Do not commit:** `.env`, `local/`, `data/`, `output/`, `reports/`, `jds/`, `tmp/`, PDFs, scan history.
+**Do not commit:** `.env`, `local/`, `data/`, `output/`, `reports/`, `jds/`, `tmp/`, PDFs, scan history, or **runtime** under `seeds/levels-fyi/` (logs, `jobs-pages/`, `discover-unresolved.jsonl`, full `discovered-tracked-companies.json` from the 65k loop).
 
 After you personalize `cv.md` / `profile.yml` for yourself, prefer keeping those edits local (or on a private branch) so you don’t overwrite the shared example for everyone.
 
@@ -328,5 +395,9 @@ After you personalize `cv.md` / `profile.yml` for yourself, prefer keeping those
 | India board empty / blocked | Run `--login <board>` once; see `templates/india-scan/README.md` |
 | `/local` is **404** | Pull latest `feature/sguna-customizations` (routes live under `web/src/app/local/` and must be tracked). Restart `cd web && npm run dev`. You do **not** need root `local/` for the dashboard pages. |
 | Playwright errors | `npx playwright install chromium` |
+| `npm run scan` finds no Levels boards | Confirm `portals.yml` → `tracked_companies_extra: seeds/levels-fyi/discovered-hyderabad-tracked-companies.json`; re-run `discover:levels-batch -- --hyderabad` |
+| Instahyre inbox has Sr / 4–10y roles | Pull latest branch, `node templates/india-scan/bootstrap.mjs`, re-scan; see `experience_filter` in `portals.yml` |
+| `local/india-scan/run.mjs` import errors | Re-bootstrap india-scan; run from repo root |
+| Wrong Node version | `node -v` must be `^22.19` or `>=23.4` (see `package.json` `engines`) |
 
-More detail: [`docs/portal-expansion-plan.md`](docs/portal-expansion-plan.md) · [`docs/portal-expansion-reference.md`](docs/portal-expansion-reference.md) · [`templates/india-scan/README.md`](templates/india-scan/README.md)
+More detail: [`docs/portal-expansion-plan.md`](docs/portal-expansion-plan.md) · [`docs/portal-expansion-reference.md`](docs/portal-expansion-reference.md) · [`templates/india-scan/README.md`](templates/india-scan/README.md) · [`seeds/levels-fyi/README.md`](seeds/levels-fyi/README.md)

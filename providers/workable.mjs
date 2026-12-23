@@ -155,6 +155,19 @@ export function resolveWorkableSlug(entry) {
 const widgetUrlFor = (slug) => `https://apply.workable.com/api/v1/widget/accounts/${slug}?details=true`;
 const feedUrlFor = (slug) => `https://apply.workable.com/${slug}/jobs.md`;
 
+/**
+ * Unknown slugs can answer 200 with Workable Inc's own demo board (name "Workable").
+ * @param {string} slug
+ * @param {any} payload
+ */
+export function workableWidgetMatchesAccount(slug, payload) {
+  if (!payload || !Array.isArray(payload.jobs)) return false;
+  const account = String(payload.name || '').trim();
+  if (!account) return payload.jobs.length > 0;
+  if (account === 'Workable' && slug.toLowerCase() !== 'workable') return false;
+  return true;
+}
+
 /** @type {Provider} */
 export default {
   id: 'workable',
@@ -186,7 +199,7 @@ export default {
       } catch {
         payload = null; // fall through to the markdown feed
       }
-      if (payload && Array.isArray(payload.jobs)) {
+      if (payload && workableWidgetMatchesAccount(slug, payload)) {
         return parseWorkableWidget(payload, entry.name, slug);
       }
 

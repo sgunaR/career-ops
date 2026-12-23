@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadYaml } from "./core/yaml-document.mjs";
 import { getProfilePath } from "./core/profile-path.mjs";
-import { joinDatedOutputAbs } from "../../../lib/output-layout.mjs";
+import { joinDatedOutputAbs } from "./output-layout.mjs";
 
 /**
  * Lowercase, non-alphanumeric runs -> single hyphen, trimmed.

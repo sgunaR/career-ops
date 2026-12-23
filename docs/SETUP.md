@@ -1,5 +1,13 @@
 # Setup Guide
 
+## Fork: sgunaR customizations (`feature/sguna-customizations`)
+
+If you clone **[sgunaR/career-ops](https://github.com/sgunaR/career-ops)** for the India + Levels + `/local` dashboard workflow, use the fork setup guide instead of a generic install:
+
+→ **[COLLABORATOR_SETUP.md](../COLLABORATOR_SETUP.md)** — branch checkout, `local/` bootstrap, Hyderabad ATS seeds, india-scan logins, and `npm run scan`.
+
+Upstream [career-ops-hq/career-ops](https://github.com/career-ops-hq/career-ops) users can ignore that file and follow **Quick Start** below.
+
 ## Prerequisites
 
 - An AI coding CLI — [Claude Code](https://claude.ai/code), Codex, Qwen Code, OpenCode, Pi, Oh My Pi, GitHub Copilot CLI, Antigravity CLI, Grok Build CLI, or Hermes Agent (see [Supported CLIs](SUPPORTED_CLIS.md))

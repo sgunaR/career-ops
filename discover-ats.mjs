@@ -1027,7 +1027,7 @@ function runSelfTest() {
   check(byVendor.join === 'https://join.com/companies/adyen', 'buildCandidateUrls join url');
   check(byVendor.recruitee === 'https://adyen.recruitee.com', 'buildCandidateUrls recruitee subdomain url');
   check(byVendor.breezy === 'https://adyen.breezy.hr', 'buildCandidateUrls breezy subdomain url');
-  check(byVendor.bamboohr === 'https://adyen.bamboohr.com', 'buildCandidateUrls bamboohr subdomain url');
+  check(byVendor.bamboohr === 'https://adyen.bamboohr.com/careers', 'buildCandidateUrls bamboohr subdomain url');
   check(byVendor.pinpoint === 'https://adyen.pinpointhq.com', 'buildCandidateUrls pinpoint subdomain url');
   // Every candidate must be accepted by its own provider's detect(), or the probe
   // would report "no API URL derivable" instead of actually checking the board.

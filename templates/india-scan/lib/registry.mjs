@@ -6,7 +6,6 @@ import { createFounditScraper } from './scrapers/foundit.mjs';
 import { createHiristScraper } from './scrapers/hirist.mjs';
 import { createIndeedIndiaScraper } from './scrapers/indeed-india.mjs';
 import { createPeerlistScraper } from './scrapers/peerlist.mjs';
-import { createWellfoundScraper } from './scrapers/wellfound.mjs';
 
 /** @typedef {import('./scraper-base.mjs').BaseScraper} BaseScraper */
 
@@ -19,7 +18,6 @@ export const IMPLEMENTED_BOARDS = [
   'hirist',
   'indeed-india',
   'peerlist',
-  'wellfound',
 ];
 
 /** Intentionally deferred (user request / product fit). */
@@ -39,6 +37,5 @@ export function getScraper(name, config) {
   if (name === 'hirist') return createHiristScraper(config);
   if (name === 'indeed-india') return createIndeedIndiaScraper(config);
   if (name === 'peerlist') return createPeerlistScraper(config);
-  if (name === 'wellfound') return createWellfoundScraper(config);
   return null;
 }

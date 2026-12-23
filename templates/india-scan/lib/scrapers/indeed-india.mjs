@@ -95,8 +95,13 @@ class IndeedIndiaScraper extends BaseScraper {
             const salary =
               card.querySelector('.salary-snippet-container')?.textContent?.trim() ||
               card.querySelector('[class*="salary"]')?.textContent?.trim();
+            const body = (card.innerText || '').replace(/\s+/g, ' ');
+            const expM =
+              body.match(/(?:Experience|Exp\.?)\s*:?\s*(\d{1,2}(?:\s*[-–]\s*\d{1,2})?\s*years?)/i)?.[1] ||
+              body.match(/\b(\d{1,2}\s*[-–]\s*\d{1,2}\s*years?)\b/i)?.[1] ||
+              body.match(/\b(\d{1,2}\+)\s*years?\s+experience\b/i)?.[1];
 
-            out.push({ title, company, location, salary, url });
+            out.push({ title, company, location, salary, url, experienceText: expM || undefined });
           }
           return out;
         });
@@ -114,6 +119,7 @@ class IndeedIndiaScraper extends BaseScraper {
             company: j.company,
             location: j.location,
             salary: j.salary,
+            experienceText: j.experienceText,
           });
         }
 

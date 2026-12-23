@@ -37,11 +37,13 @@ export const STEPS: WorkflowStep[] = [
   },
   {
     n: 2,
-    title: "Discover outside India",
-    blurb: "Startups (YC, a16z, funded) and remote job boards worldwide. Step 2C (Career pages) is its own Local tab for one employer at a time.",
-    href: "/local/outside-india",
+    title: "ATS & career pages",
+    blurb:
+      "Monitor employer ATS boards in portals.yml (including boards discovered from the Levels.fyi ~65k company registry). Run npm run scan for remote aggregators and tracked companies; use this tab for health checks and one-off employer scans.",
+    href: "/local/careers",
     phase: "find",
     cli: "npm run scan",
+    cliAlt: { label: "Expand tracked boards from Levels.fyi (batched)", command: "npm run discover:levels-batch -- --limit 200" },
   },
   {
     n: 3,
@@ -50,7 +52,7 @@ export const STEPS: WorkflowStep[] = [
     href: "/local/india",
     phase: "find",
     cli: "node local/india-scan/run.mjs --board naukri --max-pages 1",
-    cliAlt: { label: "All 9 boards at once (weekly sweep, not a daily habit)", command: "node local/india-scan/run.mjs --all --max-pages 1" },
+    cliAlt: { label: "All 8 boards at once (weekly sweep, not a daily habit)", command: "node local/india-scan/run.mjs --all --max-pages 1" },
   },
   {
     n: 4,
@@ -59,7 +61,7 @@ export const STEPS: WorkflowStep[] = [
     href: "/local/run#cli",
     phase: "run",
     cli: "node local/india-scan/run.mjs --board naukri --max-pages 1",
-    cliAlt: { label: "All 9 India boards at once", command: "node local/india-scan/run.mjs --all --max-pages 1" },
+    cliAlt: { label: "All 8 India boards at once", command: "node local/india-scan/run.mjs --all --max-pages 1" },
   },
   {
     n: 5,
@@ -132,7 +134,7 @@ export const STEPS: WorkflowStep[] = [
     n: 13,
     title: "Maintenance",
     blurb: "Health checks, clean-slate resets, updates. Destructive actions ask first.",
-    href: "/local/setup#maintenance",
+    href: "/local/cleanup",
     phase: "keep",
     cli: "node verify-portals.mjs",
   },
@@ -150,11 +152,11 @@ export type LocalNavTab = {
 export const LOCAL_TABS = [
   { href: "/local", label: "Guide", steps: "", exact: true },
   { href: "/local/setup", label: "Setup", steps: "1" },
-  { href: "/local/outside-india", label: "Outside India", steps: "2A–B" },
-  { href: "/local/careers", label: "Career pages", steps: "2C" },
+  { href: "/local/careers", label: "ATS & careers", steps: "2" },
   { href: "/local/india", label: "India", steps: "3" },
   { href: "/local/run", label: "Run", steps: "4–5" },
   { href: "/local/apply", label: "Apply", steps: "6–12" },
+  { href: "/local/cleanup", label: "Cleanup", steps: "13" },
 ] as const satisfies readonly LocalNavTab[];
 
 /** @deprecated Alias kept for imports that still say LOCAL_GUIDE_TABS. */

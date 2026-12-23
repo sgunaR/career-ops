@@ -25,20 +25,28 @@
  *   # Several boards (comma list)
  *   node local/india-scan/run.mjs --boards naukri,foundit,indeed-india --max-pages 2
  */
-import { newPage, closeBrowser, openLoginPage } from './lib/browser.mjs';
+import { newPage, closeBrowser, openLoginPage, sleep } from './lib/browser.mjs';
 import { loadIndiaScanConfig } from './lib/config.mjs';
 import { getScraper, IMPLEMENTED_BOARDS, PLANNED_BOARDS } from './lib/registry.mjs';
 import {
   buildFiltersFromPortals,
   filterJob,
+  experienceLabelForJob,
   appendOffers,
-  loadSeenUrlSet,
-  normalizeUrlKey,
-  companyRoleKey,
+  loadInboxDedupForWriters,
+  inboxDuplicateReason,
+  inboxAdmit,
   recordScanHistory,
   recordScanRun,
   sortByFreshness,
+  normalizeUrlKey,
 } from './lib/pipeline.mjs';
+import {
+  clearInstahyreWorkexCache,
+  enrichInstahyreJobsWithWorkex,
+  enrichInstahyreJobsFromDetailPage,
+} from '../../lib/instahyre-public-job.mjs';
+import { resolveCutshortProfileTagList } from './lib/cutshort-profile-tags.mjs';
 
 function printHelp() {
   console.log(`
@@ -66,7 +74,8 @@ Options:
   --board <name>       Single board (${IMPLEMENTED_BOARDS.join(' | ')})
   --boards a,b         Comma-separated boards
   --all                All implemented boards (${IMPLEMENTED_BOARDS.join(', ')})
-  --max-pages <n>      Pages per keyword search (default: config max_pages, like job-hunt-ai)
+  --max-pages <n>      URL pages for naukri/linkedin/foundit/indeed/hirist/peerlist (default: config max_pages).
+                       Cutshort profile-tags uses cutshort_lazy_scroll_max_rounds, not this flag.
   --dry-run            Do not write pipeline / scan-history / scan-runs
   --login <board>      Open login page, save session, quit
   --health             Selector health check
@@ -111,13 +120,42 @@ function parseArgs(argv) {
   return out;
 }
 
+/** Boards that use category/role feeds instead of the keywords × max-pages loop. */
+function boardSkipsKeywordLoop(board, config) {
+  if (board === 'cutshort') {
+    const mode = config.cutshort_scrape_mode || 'keywords';
+    return mode === 'profile-tags' || mode === 'public-categories';
+  }
+  if (board === 'hirist' && (config.hirist_scrape_mode || 'keywords') === 'categories') return true;
+  if (board === 'peerlist' && (config.peerlist_scrape_mode || 'keywords') === 'categories') return true;
+  return false;
+}
+
 /** Resolve which boards to run. */
 function resolveBoards(args, config) {
-  if (args.all) return [...IMPLEMENTED_BOARDS];
-  if (args.boards.length) return args.boards;
-  return Array.isArray(config.boards) && config.boards.length
-    ? config.boards.map((b) => String(b).toLowerCase())
-    : [...IMPLEMENTED_BOARDS];
+  const raw = args.all
+    ? [...IMPLEMENTED_BOARDS]
+    : args.boards.length
+      ? args.boards
+      : Array.isArray(config.boards) && config.boards.length
+        ? config.boards.map((b) => String(b).toLowerCase())
+        : [...IMPLEMENTED_BOARDS];
+  const out = [];
+  for (const name of raw) {
+    const b = String(name).trim().toLowerCase();
+    if (!b) continue;
+    if (b === 'wellfound') {
+      console.warn('⏭️  skip wellfound — removed from india-scan');
+      continue;
+    }
+    if (!IMPLEMENTED_BOARDS.includes(b)) {
+      if (PLANNED_BOARDS.includes(b)) console.warn(`⏭️  skip ${b} — not implemented yet`);
+      else console.warn(`⏭️  skip unknown board: ${b}`);
+      continue;
+    }
+    out.push(b);
+  }
+  return [...new Set(out)];
 }
 
 /** Offer shape matching scan.mjs writers (dashboard reads pipeline + scan-history). */
@@ -130,9 +168,55 @@ function normalizeOffer(job) {
     location: job.location || '',
     source,
     salary: job.salary,
-    note: `india:${source}`,
+    experienceText: job.experienceText,
+    note: (() => {
+      const yrs = experienceLabelForJob(job);
+      const base = `india:${source}`;
+      return yrs ? `${base} | yrs: ${yrs}` : base;
+    })(),
     postedAt: typeof job.postedAt === 'number' && Number.isFinite(job.postedAt) ? job.postedAt : undefined,
   };
+}
+
+/**
+ * @param {object[]} jobs raw scraper rows
+ * @param {object} ctx counters + sinks
+ */
+async function ingestScrapedJobs(jobs, ctx) {
+  const { board, filters, dedup, perBoard, historyBuckets } = ctx;
+  for (const job of jobs) {
+    const offer = normalizeOffer(job);
+    const reject = await filterJob(offer, filters);
+    if (reject === 'title') {
+      ctx.filteredTitle++;
+      historyBuckets.title.push(offer);
+      continue;
+    }
+    if (reject === 'location') {
+      ctx.filteredLocation++;
+      historyBuckets.location.push(offer);
+      continue;
+    }
+    if (reject === 'age') {
+      ctx.filteredAge++;
+      historyBuckets.age.push(offer);
+      continue;
+    }
+    if (reject === 'experience') {
+      ctx.filteredExperience++;
+      historyBuckets.experience.push(offer);
+      continue;
+    }
+    const dup = await inboxDuplicateReason(offer, dedup);
+    if (dup) {
+      ctx.duplicates++;
+      historyBuckets.dup.push(offer);
+      continue;
+    }
+    await inboxAdmit(offer, dedup);
+    if (!perBoard.has(board)) perBoard.set(board, []);
+    perBoard.get(board).push(offer);
+  }
 }
 
 async function runHealth(boards) {
@@ -215,26 +299,66 @@ async function main() {
   console.log(`Boards: ${boards.join(', ')} | max-pages: ${maxPages}${args.dryRun ? ' | dry-run' : ''}`);
 
   const filters = await buildFiltersFromPortals();
-  const seen = await loadSeenUrlSet();
+  const dedup = await loadInboxDedupForWriters();
 
   let totalFound = 0;
   let filteredTitle = 0;
   let filteredLocation = 0;
   let filteredAge = 0;
+  let filteredExperience = 0;
   let duplicates = 0;
-  let crossBoardDupes = 0;
   let scrapeErrors = 0;
   let boardsRun = 0;
   /** @type {ReturnType<normalizeOffer>[]} */
-  const historyBuckets = { title: [], location: [], age: [], dup: [] };
+  const historyBuckets = { title: [], location: [], age: [], experience: [], dup: [] };
   /** @type {ReturnType<normalizeOffer>[]} */
   const toAdd = [];
   /** New offers per board, in scrape order: the cap is shared out fairly after every board ran. */
   const perBoard = new Map();
-  /** Same company+role already kept from an earlier board this run. */
-  const seenRoles = new Set();
-
   const page = await newPage({ headless: config.headless });
+  clearInstahyreWorkexCache();
+
+  const ingestCtx = () => ({
+    filters,
+    dedup,
+    perBoard,
+    historyBuckets,
+    filteredTitle,
+    filteredLocation,
+    filteredAge,
+    filteredExperience,
+    duplicates,
+    get filteredTitle() {
+      return filteredTitle;
+    },
+    set filteredTitle(v) {
+      filteredTitle = v;
+    },
+    get filteredLocation() {
+      return filteredLocation;
+    },
+    set filteredLocation(v) {
+      filteredLocation = v;
+    },
+    get filteredAge() {
+      return filteredAge;
+    },
+    set filteredAge(v) {
+      filteredAge = v;
+    },
+    get filteredExperience() {
+      return filteredExperience;
+    },
+    set filteredExperience(v) {
+      filteredExperience = v;
+    },
+    get duplicates() {
+      return duplicates;
+    },
+    set duplicates(v) {
+      duplicates = v;
+    },
+  });
 
   try {
     for (const board of boards) {
@@ -249,13 +373,206 @@ async function main() {
       }
       boardsRun++;
 
-      for (const kwGroup of config.keywords) {
+      const instahyreDeferYoe =
+        board === 'instahyre' && config.instahyre_fetch_yoe && Boolean(filters.experience?.enabled);
+      /** @type {Map<string, object>} */
+      const instahyreByUrl = instahyreDeferYoe ? new Map() : null;
+
+      if (board === 'cutshort') {
+        const mode = config.cutshort_scrape_mode || 'keywords';
+        const ingestCutshort = async (jobs, errors) => {
+          if (errors?.length) {
+            scrapeErrors += errors.length;
+            console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
+          }
+          totalFound += jobs.length;
+          const ctx = ingestCtx();
+          ctx.board = board;
+          await ingestScrapedJobs(jobs, ctx);
+          filteredTitle = ctx.filteredTitle;
+          filteredLocation = ctx.filteredLocation;
+          filteredAge = ctx.filteredAge;
+          filteredExperience = ctx.filteredExperience;
+          duplicates = ctx.duplicates;
+        };
+        const useLazy = (config.cutshort_profile_scrape || 'lazy-scroll') === 'lazy-scroll';
+        const scrollOpts = {
+          lazyScroll: useLazy,
+          maxScrollRounds: config.cutshort_lazy_scroll_max_rounds,
+          scrollPauseMs: config.cutshort_lazy_scroll_pause_ms,
+        };
+        const { tags: profileTags, source: tagSource } = resolveCutshortProfileTagList(config);
+        const combinedTags =
+          config.cutshort_profile_tags_combined ||
+          (() => {
+            try {
+              if (!config.cutshort_profile_jobs_url) return '';
+              return new URL(config.cutshort_profile_jobs_url).searchParams.get('tags') || '';
+            } catch {
+              return '';
+            }
+          })();
+        const findjobsPages =
+          Number(config.cutshort_findjobs_max_pages) > 0
+            ? Number(config.cutshort_findjobs_max_pages)
+            : maxPages;
+
+        if (mode === 'profile-tags' || mode === 'both') {
+          if (config.cutshort_profile_each_category !== false && profileTags.length) {
+            console.log(
+              `\n━━ cutshort | ${profileTags.length} job categories (${tagSource}) · ${useLazy ? 'lazy-scroll each' : 'DOM each'} ━━`,
+            );
+            /** @type {Map<string, object>} */
+            const dedup = new Map();
+            for (const tag of profileTags) {
+              console.log(`\n━━ cutshort | category: ${tag} ━━`);
+              const { jobs, errors } = await scraper.scrapeProfileTag(page, tag, scrollOpts);
+              for (const j of jobs) {
+                if (j.url) dedup.set(j.url, j);
+              }
+              if (errors?.length) {
+                scrapeErrors += errors.length;
+                console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
+              }
+              await sleep(config.request_delay_ms || 0);
+            }
+            console.log(`[cutshort] ${dedup.size} unique jobs across categories`);
+            await ingestCutshort([...dedup.values()], []);
+          } else if (combinedTags && !useLazy && config.cutshort_profile_scrape === 'findjobs-api') {
+            console.log(`\n━━ cutshort | combined categories (findjobs API) ━━`);
+            const { jobs, errors } = await scraper.scrapeFindjobsByCombinedTags(page, combinedTags, {
+              maxPages: findjobsPages,
+              note: 'profile-combined-tags',
+            });
+            await ingestCutshort(jobs, errors);
+          } else if (combinedTags || config.cutshort_profile_jobs_url) {
+            const url = config.cutshort_profile_jobs_url || `${scraper.profileUrl}?tags=${encodeURIComponent(combinedTags)}`;
+            console.log(`\n━━ cutshort | all selected categories (one feed, lazy-scroll) ━━`);
+            const { jobs, errors } = await scraper.scrapeProfileLazyScroll(page, url, {
+              ...scrollOpts,
+              note: 'profile-combined-lazy',
+            });
+            await ingestCutshort(jobs, errors);
+          } else if (profileTags.length) {
+            for (const tag of profileTags) {
+              console.log(`\n━━ cutshort | profile tag: ${tag} ━━`);
+              const { jobs, errors } = await scraper.scrapeProfileTag(page, tag, scrollOpts);
+              await ingestCutshort(jobs, errors);
+              await sleep(config.request_delay_ms || 0);
+            }
+          }
+        }
+        if (
+          (mode === 'public-categories' || mode === 'both') &&
+          config.cutshort_public_categories?.length
+        ) {
+          for (const slug of config.cutshort_public_categories) {
+            console.log(`\n━━ cutshort | public category: ${slug} ━━`);
+            const { jobs, errors } = await scraper.scrapePublicCategory(page, slug);
+            await ingestCutshort(jobs, errors);
+            await sleep(config.request_delay_ms || 0);
+          }
+        }
+      }
+
+      if (board === 'hirist') {
+        const mode = config.hirist_scrape_mode || 'keywords';
+        const ingestHirist = async (jobs, errors) => {
+          if (errors?.length) {
+            scrapeErrors += errors.length;
+            console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
+          }
+          totalFound += jobs.length;
+          const ctx = ingestCtx();
+          ctx.board = board;
+          await ingestScrapedJobs(jobs, ctx);
+          filteredTitle = ctx.filteredTitle;
+          filteredLocation = ctx.filteredLocation;
+          filteredAge = ctx.filteredAge;
+          filteredExperience = ctx.filteredExperience;
+          duplicates = ctx.duplicates;
+        };
+        const cats = config.hirist_categories || [];
+        if ((mode === 'categories' || mode === 'both') && cats.length) {
+          console.log(
+            `\n━━ hirist | ${cats.length} categories · loc=${config.hirist_location || 'India'} · minexp=${scraper.minExp} maxexp=${scraper.maxExp} posting=${scraper.postingDays} ━━`,
+          );
+          /** @type {Map<string, object>} */
+          const dedup = new Map();
+          for (const cat of cats) {
+            console.log(`\n━━ hirist | category: ${cat} ━━`);
+            const { jobs, errors } = await scraper.scrapeCategory(page, cat, {
+              maxPages,
+              requestDelayMs: config.request_delay_ms,
+            });
+            for (const j of jobs) {
+              if (j.url) dedup.set(j.url, j);
+            }
+            if (errors?.length) {
+              scrapeErrors += errors.length;
+              console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
+            }
+            await sleep(config.request_delay_ms || 0);
+          }
+          console.log(`[hirist] ${dedup.size} unique jobs across categories`);
+          await ingestHirist([...dedup.values()], []);
+        }
+      }
+
+      if (board === 'peerlist') {
+        const mode = config.peerlist_scrape_mode || 'keywords';
+        const ingestPeerlist = async (jobs, errors) => {
+          if (errors?.length) {
+            scrapeErrors += errors.length;
+            console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
+          }
+          totalFound += jobs.length;
+          const ctx = ingestCtx();
+          ctx.board = board;
+          await ingestScrapedJobs(jobs, ctx);
+          filteredTitle = ctx.filteredTitle;
+          filteredLocation = ctx.filteredLocation;
+          filteredAge = ctx.filteredAge;
+          filteredExperience = ctx.filteredExperience;
+          duplicates = ctx.duplicates;
+        };
+        const roles = config.peerlist_categories || [];
+        if ((mode === 'categories' || mode === 'both') && roles.length && scraper.scrapeRole) {
+          console.log(
+            `\n━━ peerlist | ${roles.length} role categories · india_only=${config.peerlist_india_only !== false} ━━`,
+          );
+          /** @type {Map<string, object>} */
+          const dedup = new Map();
+          for (const role of roles) {
+            console.log(`\n━━ peerlist | role: ${role} ━━`);
+            const { jobs, errors } = await scraper.scrapeRole(page, role, {
+              maxPages,
+              requestDelayMs: config.request_delay_ms,
+            });
+            for (const j of jobs) {
+              if (j.url) dedup.set(j.url, j);
+            }
+            if (errors?.length) {
+              scrapeErrors += errors.length;
+              console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
+            }
+            await sleep(config.request_delay_ms || 0);
+          }
+          console.log(`[peerlist] ${dedup.size} unique jobs across roles`);
+          await ingestPeerlist([...dedup.values()], []);
+        }
+      }
+
+      if (boardSkipsKeywordLoop(board, config)) {
+        /* category/role feeds handled above (cutshort / hirist / peerlist) */
+      } else for (const kwGroup of config.keywords) {
         const keywords = Array.isArray(kwGroup) ? kwGroup : [kwGroup];
         console.log(`\n━━ ${board} | ${keywords.join(' ')} | pages≤${maxPages} ━━`);
         const { jobs, errors } = await scraper.scrapeSearch(page, {
           keywords,
           maxPages,
           requestDelayMs: config.request_delay_ms,
+          fetchInstahyreYoe: instahyreDeferYoe ? false : undefined,
         });
         if (errors.length) {
           scrapeErrors += errors.length;
@@ -263,41 +580,60 @@ async function main() {
         }
         totalFound += jobs.length;
 
-        for (const job of jobs) {
-          const offer = normalizeOffer(job);
-          const reject = await filterJob(offer, filters);
-          if (reject === 'title') {
-            filteredTitle++;
-            historyBuckets.title.push(offer);
-            continue;
+        if (instahyreByUrl) {
+          for (const job of jobs) {
+            if (job.url) instahyreByUrl.set(job.url, job);
           }
-          if (reject === 'location') {
-            filteredLocation++;
-            historyBuckets.location.push(offer);
-            continue;
-          }
-          if (reject === 'age') {
-            filteredAge++;
-            historyBuckets.age.push(offer);
-            continue;
-          }
-          const key = await normalizeUrlKey(offer.url);
-          if (seen.has(key)) {
-            duplicates++;
-            historyBuckets.dup.push(offer);
-            continue;
-          }
-          const roleKey = await companyRoleKey(offer);
-          if (roleKey && seenRoles.has(roleKey)) {
-            crossBoardDupes++;
-            historyBuckets.dup.push(offer);
-            continue;
-          }
-          seen.add(key);
-          if (roleKey) seenRoles.add(roleKey);
-          if (!perBoard.has(board)) perBoard.set(board, []);
-          perBoard.get(board).push(offer);
+        } else {
+          const ctx = ingestCtx();
+          ctx.board = board;
+          await ingestScrapedJobs(jobs, ctx);
+          filteredTitle = ctx.filteredTitle;
+          filteredLocation = ctx.filteredLocation;
+          filteredAge = ctx.filteredAge;
+          filteredExperience = ctx.filteredExperience;
+          duplicates = ctx.duplicates;
         }
+      }
+
+      if (instahyreByUrl && instahyreByUrl.size) {
+        const uniqueJobs = [...instahyreByUrl.values()];
+        console.log(
+          `\n[instahyre] YoE pass for ${uniqueJobs.size} unique job(s) (deduped across keywords)…`,
+        );
+        await enrichInstahyreJobsWithWorkex(uniqueJobs, {
+          concurrency: config.instahyre_yoe_concurrency,
+          pauseMs: config.instahyre_yoe_pause_ms,
+          onProgress: (done, total) => {
+            if (done === total || done % 25 === 0) {
+              console.log(`[instahyre] workex API ${done}/${total}`);
+            }
+          },
+        });
+        let resolved = uniqueJobs.filter((j) => j.experienceText).length;
+        console.log(`[instahyre] workex API resolved: ${resolved}/${uniqueJobs.length}`);
+        const missing = uniqueJobs.filter((j) => !j.experienceText);
+        if (missing.length && config.instahyre_yoe_page_fallback) {
+          console.log(`[instahyre] reading YoE from job pages for ${missing.length} listing(s)…`);
+          await enrichInstahyreJobsFromDetailPage(page, missing, {
+            pauseMs: Math.max(config.instahyre_yoe_pause_ms, 600),
+            onProgress: (done, total) => {
+              if (done === total || done % 10 === 0) {
+                console.log(`[instahyre] detail YoE ${done}/${total}`);
+              }
+            },
+          });
+          resolved = uniqueJobs.filter((j) => j.experienceText).length;
+          console.log(`[instahyre] workex total resolved: ${resolved}/${uniqueJobs.length}`);
+        }
+        const ctx = ingestCtx();
+        ctx.board = board;
+        await ingestScrapedJobs(uniqueJobs, ctx);
+        filteredTitle = ctx.filteredTitle;
+        filteredLocation = ctx.filteredLocation;
+        filteredAge = ctx.filteredAge;
+        filteredExperience = ctx.filteredExperience;
+        duplicates = ctx.duplicates;
       }
     }
   } finally {
@@ -314,12 +650,21 @@ async function main() {
   // freshest-and-priority-first (portals.yml priority_posting_age_hours), so within the cap the
   // last-24h postings win a slot over the 24-48h ones before undated/older postings are reached.
   const queues = await Promise.all([...perBoard.values()].map((q) => sortByFreshness([...q], filters)));
-  while (toAdd.length < config.max_new_offers && queues.some((q) => q.length)) {
-    for (const q of queues) {
-      if (q.length && toAdd.length < config.max_new_offers) toAdd.push(q.shift());
+  const offerCap = config.max_new_offers;
+  if (offerCap == null) {
+    while (queues.some((q) => q.length)) {
+      for (const q of queues) {
+        if (q.length) toAdd.push(q.shift());
+      }
+    }
+  } else {
+    while (toAdd.length < offerCap && queues.some((q) => q.length)) {
+      for (const q of queues) {
+        if (q.length && toAdd.length < offerCap) toAdd.push(q.shift());
+      }
     }
   }
-  const capped = toAdd.slice(0, config.max_new_offers);
+  const capped = offerCap == null ? toAdd : toAdd.slice(0, offerCap);
   console.log('\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log(`India scan — ${new Date().toISOString().slice(0, 10)}`);
   console.log(`Boards run:            ${boardsRun} (${boards.join(', ')})`);
@@ -328,8 +673,8 @@ async function main() {
   console.log(`Filtered (title):      ${filteredTitle}`);
   console.log(`Filtered (location):   ${filteredLocation}`);
   console.log(`Filtered (age):        ${filteredAge} (older than portals.yml max_posting_age_hours)`);
-  console.log(`Duplicates skipped:    ${duplicates} (same URL)`);
-  console.log(`Cross-board dupes:     ${crossBoardDupes} (same company+role on another board)`);
+  console.log(`Filtered (experience): ${filteredExperience} (card YOE above band; portals.yml experience_filter)`);
+  console.log(`Duplicates skipped:    ${duplicates} (same URL or same company+role)`);
   console.log(`New offers:            ${capped.length}`);
   const priorityKept = capped.filter((o) => filters.isPriority(o.postedAt)).length;
   console.log(`  of which fresh (within priority_posting_age_hours): ${priorityKept}`);
@@ -368,7 +713,8 @@ async function main() {
       filteredTitle,
       filteredLocation,
       filteredAge,
-      dupes: duplicates + crossBoardDupes,
+      filteredExperience,
+      dupes: duplicates,
       newAdded: capped.length,
       errors: scrapeErrors,
     },

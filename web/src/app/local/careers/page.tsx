@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 export default function LocalCareersPage() {
   return (
     <LocalPageShell
-      eyebrow="Step 2C of 13"
-      title="Company career pages"
-      description="Scan one employer's own careers site or ATS (SAP, EY, Advance Auto Parts, …). Use this when you are targeting specific companies — not for daily volume."
+      eyebrow="Step 2 of 13"
+      title="ATS & career pages"
+      description="Monitor employer ATS boards in portals.yml, grow coverage from the Levels.fyi company registry, and run npm run scan. Optional single-employer scans when you are targeting specific companies."
     >
       <LocalCareerPagesPanel />
     </LocalPageShell>

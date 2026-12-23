@@ -824,15 +824,13 @@ export function PipelineView({
             })}
           </p>
         </div>
-        {/* the tracker has its own search; the inbox brings its own facet filters */}
-        {visibleTab !== "INBOX" && (
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
             <div className="relative w-64 max-w-[40vw]">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
               <input
                 ref={searchInput}
                 type="search"
-                aria-label={t("Search applications")}
+                aria-label={visibleTab === "INBOX" ? t("Search inbox") : t("Search applications")}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => {
@@ -841,7 +839,11 @@ export function PipelineView({
                     setQ("");
                   }
                 }}
-                placeholder={t("Search company or role…")}
+                placeholder={
+                  visibleTab === "INBOX"
+                    ? t("Search company, role, location…")
+                    : t("Search company or role…")
+                }
                 className="w-full rounded-md border border-border bg-surface/60 py-2 pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40 [&::-webkit-search-cancel-button]:appearance-none"
               />
               {q && (
@@ -855,56 +857,59 @@ export function PipelineView({
                 </button>
               )}
             </div>
-            <div className="flex items-center rounded-md border border-border bg-surface/60 p-0.5" role="group" aria-label={t("Pipeline view mode")}>
-              <button
-                type="button"
-                aria-pressed={displayMode === "table"}
-                onClick={() => setDisplayMode("table")}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium transition-colors",
-                  displayMode === "table" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground",
-                )}
-              >
-                <Table aria-hidden="true" className="size-3.5" />
-                <span className="max-sm:sr-only">{t("Table")}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={displayMode === "kanban"}
-                onClick={() => setDisplayMode("kanban")}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium transition-colors",
-                  displayMode === "kanban" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground",
-                )}
-              >
-                <Kanban aria-hidden="true" className="size-3.5" />
-                <span className="max-sm:sr-only">{t("Kanban")}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={displayMode === "timeline"}
-                onClick={() => setDisplayMode("timeline")}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium transition-colors",
-                  displayMode === "timeline" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground",
-                )}
-              >
-                <Calendar aria-hidden="true" className="size-3.5" />
-                <span className="max-sm:sr-only">{t("Timeline")}</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={downloadCsv}
-              disabled={isPending || filtered.length === 0}
-              title={t.n(filtered.length, "Download the {n} row shown as a CSV file", "Download the {n} rows shown as a CSV file")}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-surface/60 px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-[44px] max-sm:min-w-[44px] max-sm:justify-center max-sm:px-0"
-            >
-              <Download aria-hidden="true" className="size-4" />
-              <span className="max-sm:sr-only">{t("Download CSV")}</span>
-            </button>
-          </div>
-        )}
+            {visibleTab !== "INBOX" && (
+              <>
+                <div className="flex items-center rounded-md border border-border bg-surface/60 p-0.5" role="group" aria-label={t("Pipeline view mode")}>
+                  <button
+                    type="button"
+                    aria-pressed={displayMode === "table"}
+                    onClick={() => setDisplayMode("table")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium transition-colors",
+                      displayMode === "table" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground",
+                    )}
+                  >
+                    <Table aria-hidden="true" className="size-3.5" />
+                    <span className="max-sm:sr-only">{t("Table")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={displayMode === "kanban"}
+                    onClick={() => setDisplayMode("kanban")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium transition-colors",
+                      displayMode === "kanban" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground",
+                    )}
+                  >
+                    <Kanban aria-hidden="true" className="size-3.5" />
+                    <span className="max-sm:sr-only">{t("Kanban")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={displayMode === "timeline"}
+                    onClick={() => setDisplayMode("timeline")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium transition-colors",
+                      displayMode === "timeline" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground",
+                    )}
+                  >
+                    <Calendar aria-hidden="true" className="size-3.5" />
+                    <span className="max-sm:sr-only">{t("Timeline")}</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={downloadCsv}
+                  disabled={isPending || filtered.length === 0}
+                  title={t.n(filtered.length, "Download the {n} row shown as a CSV file", "Download the {n} rows shown as a CSV file")}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-surface/60 px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-[44px] max-sm:min-w-[44px] max-sm:justify-center max-sm:px-0"
+                >
+                  <Download aria-hidden="true" className="size-4" />
+                  <span className="max-sm:sr-only">{t("Download CSV")}</span>
+                </button>
+              </>
+            )}
+        </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -1249,7 +1254,7 @@ export function PipelineView({
               {inboxFitError && (
                 <p role="alert" className="mt-2 whitespace-pre-wrap text-xs text-red-500">{inboxFitError}</p>
               )}
-              <InboxTriage inbox={inbox} ages={inboxAges} triage={triage} />
+              <InboxTriage inbox={inbox} ages={inboxAges} triage={triage} searchQuery={q} onSearchQueryChange={setQ} />
               {inbox.length === 0 && <InboxEmpty tracked={visibleApplications.length} />}
             </>
           )}

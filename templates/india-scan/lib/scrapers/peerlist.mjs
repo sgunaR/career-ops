@@ -1,19 +1,19 @@
 import { BaseScraper } from '../scraper-base.mjs';
-import { sleep } from '../browser.mjs';
+import { sleep, jitteredDelay } from '../browser.mjs';
 import { parseRelativeAge } from '../dates.mjs';
 
 /**
- * Peerlist. The old /jobs?keywords=… URL ignores the keywords (it lists every job worldwide,
- * San Francisco first). Its job pages are per role:  /jobs/role/<role-slug>
- * There is no location filter on those pages, so the rows are filtered here: by default only
- * India / worldwide-remote roles are kept (peerlist_india_only: false keeps everything).
- * More rows load as the page is scrolled; one "page" of the scan config = one scroll.
+ * Peerlist role feeds: `/jobs/role/<slug>` with `?roleName=<slug>&page=N` (N≥2).
+ * No site location filter — india-scan keeps India / worldwide-remote rows when peerlist_india_only.
  */
 const ROLES = [
   [/full.?stack/, 'full-stack-engineer'],
   [/front.?end/, 'frontend-engineer'],
   [/back.?end/, 'backend-engineer'],
-  [/devops|sre|site reliab|cloud|platform/, 'devops'],
+  [/site reliab|\bsre\b/, 'site-reliability-engineer'],
+  [/devops/, 'devops'],
+  [/cloud engineer|\bcloud\b/, 'cloud-engineer'],
+  [/security|cyber/, 'security-engineer'],
   [/machine learning|\bml\b|llm|data scien/, 'machine-learning-engineer'],
   [/\bai\b|artificial/, 'ai-engineer'],
   [/data eng/, 'data-engineer'],
@@ -22,6 +22,17 @@ const ROLES = [
 ];
 
 const INDIA_OK = /india|anywhere|worldwide|global|apac|asia|remote$|^remote\b(?!\s*\()/i;
+
+/** @param {string} raw */
+export function normalizePeerlistRoleSlug(raw) {
+  let s = String(raw || '')
+    .trim()
+    .replace(/^https?:\/\/[^/]+\//i, '')
+    .replace(/^jobs\/role\//, '')
+    .replace(/\?.*$/, '')
+    .replace(/\/.*$/, '');
+  return s;
+}
 
 class PeerlistScraper extends BaseScraper {
   name = 'peerlist';
@@ -40,11 +51,20 @@ class PeerlistScraper extends BaseScraper {
   roleSlug(keywords) {
     const q = keywords.join(' ').toLowerCase();
     for (const [re, slug] of ROLES) if (re.test(q)) return slug;
-    return 'software-engineer'; // includes SAP / CPI / BTP terms, which have no role page
+    return 'software-engineer';
   }
 
-  buildSearchUrl(keywords) {
-    return `${this.baseUrl}/jobs/role/${this.roleSlug(keywords)}`;
+  /** @param {string} roleSlug @param {number} pageNum */
+  buildRoleUrl(roleSlug, pageNum) {
+    const slug = normalizePeerlistRoleSlug(roleSlug);
+    const base = `${this.baseUrl}/jobs/role/${slug}`;
+    if (!pageNum || pageNum <= 1) return base;
+    const params = new URLSearchParams({ roleName: slug, page: String(pageNum) });
+    return `${base}?${params.toString()}`;
+  }
+
+  buildSearchUrl(keywords, pageNum = 1) {
+    return this.buildRoleUrl(this.roleSlug(keywords), pageNum);
   }
 
   getLoginUrl() {
@@ -72,70 +92,135 @@ class PeerlistScraper extends BaseScraper {
         const at = head.lastIndexOf(' at ');
         const title = at > 0 ? head.slice(0, at) : head;
         const company = at > 0 ? head.slice(at + 4) : '';
-        // "Remote (India) • 0-2 years" / "In-Office (Bengaluru, India) • 5+ years"
-        const meta = (lines.find((l) => /(remote|in-office|hybrid)/i.test(l)) || '').split('•')[0].trim();
-        // A short "3d ago" / "11d ago" line sits between the title and the location line.
+        const locLine = lines.find((l) => /(remote|in-office|hybrid)/i.test(l)) || '';
+        const meta = locLine.split(/[•·]/)[0].trim();
+        let experiencePart = /[•·]/.test(locLine)
+          ? locLine.split(/[•·]/).slice(1).join('•').trim()
+          : '';
+        // YoE only on some cards ("Remote (India) • 4+ years"); internships often omit it — keep those.
+        if (!experiencePart) {
+          const yoeRe =
+            /\b\d{1,2}\s*\+\s*(?:yrs?|years?)\b|\b\d{1,2}\s*[-–—]\s*\d{1,2}\s*(?:yrs?|years?)\b/i;
+          const yoeLine = lines.find((l) => yoeRe.test(l));
+          if (yoeLine) experiencePart = (yoeLine.match(yoeRe) || [])[0] || '';
+        }
         const postedAtText = lines.find((l) => /^\d+\s*(d|h|w|mo)\s*ago$/i.test(l));
-        if (title) out.push({ href, title, company, location: meta.replace(/^(In-Office|Hybrid)\s*/i, ''), postedAtText });
+        if (title) {
+          out.push({
+            href,
+            title,
+            company,
+            location: meta.replace(/^(In-Office|Hybrid)\s*/i, ''),
+            experienceText: experiencePart || undefined,
+            postedAtText,
+          });
+        }
       }
       return out;
     });
   }
 
-  async scrapeSearch(page, options) {
+  /**
+   * @param {import('playwright').Page} page
+   * @param {Awaited<ReturnType<PeerlistScraper['readRows']>>} rows
+   * @param {Set<string>} seenUrls
+   * @param {{ role?: string }} [meta]
+   */
+  rowsToJobs(rows, seenUrls, meta = {}) {
+    const jobs = [];
+    let dropped = 0;
+    for (const r of rows) {
+      if (this.indiaOnly && r.location && !INDIA_OK.test(r.location)) {
+        dropped++;
+        continue;
+      }
+      const url = `${this.baseUrl}${r.href}`;
+      if (seenUrls.has(url)) continue;
+      seenUrls.add(url);
+      jobs.push({
+        source: this.name,
+        url,
+        title: r.title,
+        company: r.company || undefined,
+        location: r.location || 'Remote',
+        experienceText: r.experienceText,
+        postedAt: parseRelativeAge(r.postedAtText),
+        peerlistRole: meta.role,
+      });
+    }
+    return { jobs, dropped };
+  }
+
+  async prepareListingPage(page) {
+    const title = await page.title();
+    if (/just a moment/i.test(title)) {
+      console.log(`[${this.name}] Cloudflare challenge — complete in headed browser / re-login`);
+      await sleep(8000);
+    }
+    try {
+      await page.waitForSelector(this.getJobListSelector(), { timeout: 15_000 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * @param {import('playwright').Page} page
+   * @param {string} roleSlug
+   * @param {{ maxPages?: number, requestDelayMs?: number }} options
+   */
+  async scrapeRole(page, roleSlug, options) {
     const jobs = [];
     const errors = [];
     const seen = new Set();
+    const slug = normalizePeerlistRoleSlug(roleSlug);
+    let totalRows = 0;
+    let droppedIndia = 0;
 
-    try {
-      const searchUrl = this.buildSearchUrl(options.keywords);
-      console.log(`[${this.name}] ${searchUrl}`);
-      await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-      await sleep(3000);
-
-      const title = await page.title();
-      if (/just a moment/i.test(title)) {
-        console.log(`[${this.name}] Cloudflare challenge — complete in headed browser / re-login`);
-        await sleep(8000);
-      }
+    for (let pageNum = 1; pageNum <= (options.maxPages || 1); pageNum++) {
       try {
-        await page.waitForSelector(this.getJobListSelector(), { timeout: 15_000 });
-      } catch {
-        console.log(`[${this.name}] no listings`);
-        return { jobs, errors };
-      }
+        const searchUrl = this.buildRoleUrl(slug, pageNum);
+        console.log(`[${this.name}] page ${pageNum}: ${searchUrl}`);
+        await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+        await sleep(3000);
 
-      // Scroll to load more rows: (pages) extra screens on top of the first.
-      let rows = await this.readRows(page);
-      for (let i = 0; i < options.maxPages; i++) {
-        const before = rows.length;
-        await page.evaluate(() => {
-          for (const el of document.querySelectorAll('*')) {
-            if (el.scrollHeight > el.clientHeight + 200 && getComputedStyle(el).overflowY.match(/auto|scroll/)) el.scrollTo(0, el.scrollHeight);
-          }
-          window.scrollTo(0, document.body.scrollHeight);
-        });
-        await sleep(2500);
-        rows = await this.readRows(page);
-        if (rows.length <= before) break;
-      }
-
-      let dropped = 0;
-      for (const r of rows) {
-        if (this.indiaOnly && r.location && !INDIA_OK.test(r.location)) {
-          dropped++;
-          continue;
+        if (!(await this.prepareListingPage(page))) {
+          console.log(`[${this.name}] no listings (page ${pageNum})`);
+          break;
         }
-        const url = `${this.baseUrl}${r.href}`;
-        if (seen.has(url)) continue;
-        seen.add(url);
-        jobs.push({ source: this.name, url, title: r.title, company: r.company || undefined, location: r.location || 'Remote', postedAt: parseRelativeAge(r.postedAtText) });
+
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)).catch(() => {});
+        await sleep(800);
+
+        const rows = await this.readRows(page);
+        console.log(`[${this.name}] ${rows.length} rows (role:${slug})`);
+        if (!rows.length) break;
+
+        totalRows += rows.length;
+        const batch = this.rowsToJobs(rows, seen, { role: slug });
+        droppedIndia += batch.dropped;
+        jobs.push(...batch.jobs);
+
+        const delay = jitteredDelay(options.requestDelayMs ?? 2500);
+        if (delay) await sleep(delay);
+      } catch (err) {
+        errors.push(`page ${pageNum}: ${err.message}`);
+        break;
       }
-      console.log(`[${this.name}] ${rows.length} rows, ${dropped} outside India dropped`);
-    } catch (err) {
-      errors.push(err.message);
+    }
+
+    if (totalRows) {
+      console.log(
+        `[${this.name}] role ${slug}: ${jobs.length} kept, ${droppedIndia} outside India dropped (${totalRows} row reads)`,
+      );
     }
     return { jobs, errors };
+  }
+
+  async scrapeSearch(page, options) {
+    const slug = this.roleSlug(options.keywords);
+    return this.scrapeRole(page, slug, options);
   }
 
   async parseJobCard() {

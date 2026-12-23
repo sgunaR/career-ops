@@ -49,8 +49,6 @@ export function translateNavLabel(t: T, label: string): string {
       return t("Companies");
     case "Referrals":
       return t("Referrals");
-    case "Network":
-      return t("Network");
     case "Telemetry":
       return t("Telemetry");
     case "Open source":

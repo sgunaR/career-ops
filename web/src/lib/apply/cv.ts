@@ -9,7 +9,7 @@ import { reportNumberFromCell } from "./cv-selection.mjs";
 import { keysHeldByOtherCompanies, matchesCompanyKeys, matchesTailoredCv, preferFoldedSlug, sortNewestFirst } from "./cv-match.mjs";
 import { styledCvNames } from "./ats-pdf.mjs";
 import { cvUploadName } from "./upload-name.mjs";
-import { walkOutputEntries } from "../../../lib/output-layout.mjs";
+import { walkOutputEntries } from "@/lib/output-layout.mjs";
 
 /**
  * Locate the tailored CV PDF for an application. When the tracker application

@@ -1,6 +1,11 @@
 import { readFileSync, existsSync, copyFileSync } from 'node:fs';
 import * as yaml from 'js-yaml';
 import { CONFIG_PATH, CONFIG_EXAMPLE_PATH, CAREER_OPS_ROOT } from './paths.mjs';
+import {
+  DEFAULT_INDIA_CARD_DROP_BOARDS,
+  hiristMaxExpFromBand,
+} from '../../../lib/card-years.mjs';
+import { resolveExperienceFilter } from '../../../jd-years.mjs';
 
 export function loadIndiaScanConfig() {
   if (!existsSync(CONFIG_PATH)) {
@@ -20,21 +25,58 @@ export function loadIndiaScanConfig() {
     headless: Boolean(raw.headless),
     // LinkedIn: one place or a list. "India" is exact; any other text (a city, "Singapore",
     // "European Union") is searched as typed. There is no "worldwide" — name the places.
-    linkedin_locations: [].concat(raw.linkedin_locations ?? raw.linkedin_location ?? 'India').map(String),
-    linkedin_location: raw.linkedin_location ?? 'India',
+    linkedin_locations: [].concat(raw.linkedin_locations ?? raw.linkedin_location ?? 'Hyderabad').map(String),
+    linkedin_location: raw.linkedin_location ?? 'Hyderabad',
     linkedin_remote_only: Boolean(raw.linkedin_remote_only),
     linkedin_days: Number(raw.linkedin_days) > 0 ? Number(raw.linkedin_days) : 1,
-    // Blank / "India" = all of India for every board below; a city narrows it.
-    naukri_location: raw.naukri_location ?? '',
-    foundit_city: raw.foundit_city ?? 'India',
-    hirist_location: raw.hirist_location ?? '',
-    indeed_location: raw.indeed_location ?? 'India',
-    instahyre_location: raw.instahyre_location ?? '',
-    cutshort_location: raw.cutshort_location ?? '',
-    wellfound_location: raw.wellfound_location ?? 'india',
+    // Blank / "India" = all of India; default Hyderabad when unset.
+    naukri_location: raw.naukri_location ?? 'Hyderabad',
+    foundit_city: raw.foundit_city ?? 'Hyderabad',
+    /** Foundit ?experienceRanges= (e.g. "3~3"); omit to derive from profile band. */
+    foundit_experience_ranges: raw.foundit_experience_ranges
+      ? String(raw.foundit_experience_ranges).trim()
+      : '',
+    /** Override sidebar jobCities (default Hyderabad uses Hyderabad / Secunderabad, Telangana). */
+    foundit_job_cities: raw.foundit_job_cities ? String(raw.foundit_job_cities).trim() : '',
+    foundit_job_freshness:
+      Number(raw.foundit_job_freshness) > 0 ? Number(raw.foundit_job_freshness) : 1,
+    hirist_location: raw.hirist_location ?? 'Hyderabad',
+    hirist_scrape_mode: String(raw.hirist_scrape_mode || 'keywords'),
+    hirist_categories: Array.isArray(raw.hirist_categories)
+      ? raw.hirist_categories.map(String).filter(Boolean)
+      : [],
+    hirist_min_exp:
+      raw.hirist_min_exp != null && raw.hirist_min_exp !== '' ? Number(raw.hirist_min_exp) : null,
+    hirist_max_exp:
+      raw.hirist_max_exp != null && raw.hirist_max_exp !== ''
+        ? Number(raw.hirist_max_exp)
+        : loadIndiaExperienceFilter().hiristMaxExp ?? 30,
+    hirist_posting_days: Number(raw.hirist_posting_days) > 0 ? Number(raw.hirist_posting_days) : 3,
+    indeed_location: raw.indeed_location ?? 'Hyderabad, Telangana',
+    instahyre_location: raw.instahyre_location ?? 'Hyderabad',
+    cutshort_location: raw.cutshort_location ?? 'Hyderabad',
     peerlist_india_only: raw.peerlist_india_only !== false,
+    peerlist_scrape_mode: String(raw.peerlist_scrape_mode || 'keywords'),
+    peerlist_categories: Array.isArray(raw.peerlist_categories)
+      ? raw.peerlist_categories.map(String).filter(Boolean)
+      : [],
     request_delay_ms: Number(raw.request_delay_ms) >= 0 ? Number(raw.request_delay_ms) : 2500,
-    max_new_offers: Number(raw.max_new_offers) > 0 ? Number(raw.max_new_offers) : 40,
+    // null = no per-run cap (0, negative, or omitted max_new_offers in YAML).
+    max_new_offers: (() => {
+      if (raw.max_new_offers == null || raw.max_new_offers === '') return null;
+      const n = Number(raw.max_new_offers);
+      if (!Number.isFinite(n) || n <= 0) return null;
+      return n;
+    })(),
+    // Instahyre list cards hide YoE; public job API has workex_min/max (see lib/instahyre-public-job.mjs).
+    instahyre_fetch_yoe:
+      raw.instahyre_fetch_yoe !== undefined ? Boolean(raw.instahyre_fetch_yoe) : true,
+    instahyre_yoe_page_fallback:
+      raw.instahyre_yoe_page_fallback !== undefined ? Boolean(raw.instahyre_yoe_page_fallback) : true,
+    instahyre_yoe_concurrency:
+      Number(raw.instahyre_yoe_concurrency) >= 1 ? Math.min(Number(raw.instahyre_yoe_concurrency), 4) : 2,
+    instahyre_yoe_pause_ms:
+      Number(raw.instahyre_yoe_pause_ms) >= 0 ? Number(raw.instahyre_yoe_pause_ms) : 450,
   };
 }
 
@@ -44,9 +86,11 @@ export function loadPortalsFilters() {
     return { titleFilter: {}, locationFilter: {}, maxPostingAgeDays: 0, priorityPostingAgeHours: 0 };
   }
   const cfg = yaml.load(readFileSync(portalsPath, 'utf8')) || {};
+  const experienceFilter = cfg.experience_filter;
   return {
     titleFilter: cfg.title_filter ?? {},
     locationFilter: cfg.location_filter ?? {},
+    experienceFilter,
     // max_posting_age_hours (hard cutoff) wins over the legacy max_posting_age_days
     // when set — same rounding rule as scan.mjs's resolveMaxAgeDays, duplicated
     // here because this loader is synchronous and scan.mjs is only reachable via
@@ -60,5 +104,51 @@ export function loadPortalsFilters() {
     })(),
     // Freshest-first ordering, not a cutoff (see scan.mjs buildPostingAgePriority).
     priorityPostingAgeHours: cfg.priority_posting_age_hours ?? 0,
+  };
+}
+
+function loadProfileCandidateYears() {
+  const profilePath = `${CAREER_OPS_ROOT}/config/profile.yml`;
+  if (!existsSync(profilePath)) return undefined;
+  try {
+    const raw = yaml.load(readFileSync(profilePath, 'utf8')) || {};
+    const c = raw.candidate || {};
+    const tr = raw.target_roles || {};
+    const years = c.years_of_experience ?? c.years_experience ?? tr.years_experience ?? tr.years_of_experience;
+    if (years === undefined || years === null) return undefined;
+    if (typeof years === 'number' && Number.isFinite(years)) return years;
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Resolved india card experience filter (portals.yml + profile.yml). */
+export function loadIndiaExperienceFilter() {
+  const { experienceFilter } = loadPortalsFilters();
+  const profileYears = loadProfileCandidateYears();
+  const resolved = resolveExperienceFilter(experienceFilter, profileYears);
+  if (!resolved.enabled) return { enabled: false, resolved };
+  const block = experienceFilter && typeof experienceFilter === 'object' ? experienceFilter : {};
+  const rawBoards = block.india_card_drop_boards;
+  const dropBoards = Array.isArray(rawBoards)
+    ? rawBoards.map((b) => String(b).trim().toLowerCase()).filter(Boolean)
+    : [...DEFAULT_INDIA_CARD_DROP_BOARDS];
+  const dropSet = new Set(dropBoards);
+  const requireInstahyre =
+    block.instahyre_require_workex !== false && dropSet.has('instahyre');
+  const requireWorkexBoards = requireInstahyre ? new Set(['instahyre']) : new Set();
+  const hiristRequirePostedAt =
+    block.hirist_require_posted_at !== false && dropSet.has('hirist');
+  return {
+    enabled: true,
+    resolved,
+    years: resolved.years,
+    stretchYears: resolved.stretchYears,
+    action: resolved.action,
+    dropBoards: dropSet,
+    requireWorkexBoards,
+    hiristRequirePostedAt,
+    hiristMaxExp: hiristMaxExpFromBand(resolved.years, resolved.stretchYears),
   };
 }

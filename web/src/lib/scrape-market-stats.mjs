@@ -15,7 +15,6 @@ export const INDIA_SCRAPE_PORTALS = Object.freeze([
   "hirist",
   "indeed-india",
   "peerlist",
-  "wellfound",
 ]);
 
 /**

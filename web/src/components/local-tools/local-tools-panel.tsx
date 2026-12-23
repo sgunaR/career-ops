@@ -27,15 +27,9 @@ const LANES = [
   },
   {
     href: "/local/careers",
-    title: "Career pages",
-    blurb: "SAP / portals.yml companies · scan-all remotes",
+    title: "ATS & careers",
+    blurb: "npm run scan · Levels.fyi registry · ATS health",
     icon: Building2,
-  },
-  {
-    href: "/local/startups",
-    title: "Startups",
-    blurb: "YC · a16z · Speedrun · Top Startups · HN · funded",
-    icon: Radar,
   },
   {
     href: "/local/companies",
@@ -103,8 +97,8 @@ export function LocalHubPanel() {
           careers
         </span>
         <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-1">
-          {status.scanAtsFull ? <CheckCircle2 className="size-3 text-brand" /> : <ShieldAlert className="size-3" />}
-          startups
+          {status.scanAll ? <CheckCircle2 className="size-3 text-brand" /> : <ShieldAlert className="size-3" />}
+          scan
         </span>
         <button type="button" onClick={refresh} className="inline-flex items-center gap-1 text-faint hover:text-muted">
           <RefreshCw className="size-3" /> refresh
@@ -191,61 +185,6 @@ export function LocalHubPanel() {
           </button>
           <Link href="/local/careers" className="rounded-full border border-border px-4 py-2 text-sm hover:border-brand/40">
             Career options…
-          </Link>
-        </div>
-
-        <p className="mt-4 text-[11px] font-medium uppercase tracking-wide text-faint">Startups</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={busy || !status.scanAtsFull}
-            onClick={() => void startThenHarvest("scan-yc")}
-            className="rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground disabled:opacity-50"
-          >
-            YC seeds
-          </button>
-          <button
-            type="button"
-            disabled={busy || !status.scanAtsFull}
-            onClick={() => void startThenHarvest("scan-seeds")}
-            className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-50"
-          >
-            YC + a16z seeds
-          </button>
-          <button
-            type="button"
-            disabled={busy || !status.scanCompanies}
-            onClick={() => void startThenHarvest("scan-companies", { companies: ["Top Startups"] })}
-            className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-50"
-          >
-            Top Startups
-          </button>
-          <button
-            type="button"
-            disabled={busy || !status.scanCompanies}
-            onClick={() => void startThenHarvest("scan-companies", { companies: ["a16z Speedrun Talent"] })}
-            className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-50"
-          >
-            Speedrun
-          </button>
-          <button
-            type="button"
-            disabled={busy || !status.scanCompanies}
-            onClick={() => void startThenHarvest("scan-companies", { companies: ["Hacker News Who is Hiring"] })}
-            className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-50"
-          >
-            HN
-          </button>
-          <button
-            type="button"
-            disabled={busy || !status.companyFunded}
-            onClick={() => void start("company-funded", { dryRun: true })}
-            className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-50"
-          >
-            Funded (dry-run)
-          </button>
-          <Link href="/local/startups" className="rounded-full border border-border px-4 py-2 text-sm hover:border-brand/40">
-            Startup options…
           </Link>
         </div>
 

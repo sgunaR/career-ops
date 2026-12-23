@@ -79,7 +79,6 @@ const LOGIN_URLS = {
   hirist: 'https://www.hirist.tech/login',
   'indeed-india': 'https://secure.indeed.com/auth',
   peerlist: 'https://peerlist.io/login',
-  wellfound: 'https://wellfound.com/login',
 };
 
 // Non-interactive (no TTY — this is what the web app's spawned process always is): there is no

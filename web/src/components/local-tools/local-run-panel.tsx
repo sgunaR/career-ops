@@ -16,7 +16,7 @@ const WAVE_TEXT = [
   "# 1. India first",
   "node local/india-scan/run.mjs --board naukri --max-pages 1",
   "node local/india-scan/run.mjs --board linkedin --max-pages 1   # optional second board",
-  "# node local/india-scan/run.mjs --all --max-pages 1            # all 9 boards — weekly sweep, not a daily habit",
+  "# node local/india-scan/run.mjs --all --max-pages 1            # all 8 boards — weekly sweep, not a daily habit",
   "",
   "# 2. Remote boards (every few days)",
   "npm run scan",
@@ -24,11 +24,7 @@ const WAVE_TEXT = [
   "# 3. A specific employer (only if you want it)",
   "node local/scan-career.mjs --company SAP",
   "",
-  "# 4. Startups (weekly)",
-  "npm run scan:yc",
-  'node local/scan-companies.mjs "Top Startups"',
-  "",
-  "# 5. See what landed, then shortlist in Pipeline",
+  "# 4. See what landed, then shortlist in Pipeline",
   "node stats.mjs --summary",
 ].join("\n");
 
@@ -88,14 +84,16 @@ export function LocalRunPanel() {
         <>
           {btn(status.indiaScan, "Naukri", () => void scan("india-scan", { board: "naukri", maxPages: 1 }), true)}
           {btn(status.indiaScan, "LinkedIn", () => void scan("india-scan", { board: "linkedin", maxPages: 1 }))}
-          {btn(status.indiaScan, "All 9 boards", () => void scan("india-scan", { boards: [...INDIA_BOARDS], maxPages: 1 }))}
+          {btn(status.indiaScan, `All ${INDIA_BOARDS.length} boards`, () =>
+            void scan("india-scan", { boards: [...INDIA_BOARDS], maxPages: 1 }),
+          )}
           <Link href="/local/india" className="rounded-full border border-border px-4 py-2 text-sm hover:border-brand/40">
             More boards…
           </Link>
         </>
       ),
       cli: "node local/india-scan/run.mjs --board naukri --max-pages 1",
-      cliAlt: { label: "All 9 boards at once (weekly sweep, not a daily habit)", command: "node local/india-scan/run.mjs --all --max-pages 1" },
+      cliAlt: { label: "All 8 boards at once (weekly sweep, not a daily habit)", command: "node local/india-scan/run.mjs --all --max-pages 1" },
     },
     {
       n: 2,
@@ -106,32 +104,18 @@ export function LocalRunPanel() {
     },
     {
       n: 3,
-      title: "A specific employer",
-      when: "Only if you want that company",
+      title: "ATS health & tracked boards",
+      when: "Weekly — portals.yml",
       buttons: (
         <>
-          {btn(status.scanCareer, "SAP career page", () => void scan("scan-career", { companies: ["SAP"], maxPages: 1 }), true)}
-          <Link href="/local/careers" className="rounded-full border border-border px-4 py-2 text-sm hover:border-brand/40">
-            Other companies…
+          <Link href="/local/careers" className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:bg-brand-200">
+            Monitor ATS boards
           </Link>
+          {btn(status.scanCareer, "One employer (SAP)", () => void scan("scan-career", { companies: ["SAP"], maxPages: 1 }), false)}
         </>
       ),
-      cli: "node local/scan-career.mjs --company SAP",
-    },
-    {
-      n: 4,
-      title: "Startups",
-      when: "Weekly",
-      buttons: (
-        <>
-          {btn(status.scanAtsFull, "YC companies", () => void scan("scan-yc"), true)}
-          {btn(status.scanCompanies, "Top Startups", () => void scan("scan-companies", { companies: ["Top Startups"] }))}
-          <Link href="/local/outside-india#startups" className="rounded-full border border-border px-4 py-2 text-sm hover:border-brand/40">
-            More startup sources…
-          </Link>
-        </>
-      ),
-      cli: "npm run scan:yc",
+      cli: "node audit-portals.mjs",
+      cliAlt: { label: "Grow tracked list from Levels.fyi", command: "npm run discover:levels-batch -- --limit 200" },
     },
   ];
 

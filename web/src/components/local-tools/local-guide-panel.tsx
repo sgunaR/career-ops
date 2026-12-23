@@ -4,7 +4,6 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
 import { PHASES, STEPS } from "@/lib/local-workflow";
 import { CopyLine } from "@/components/local-tools/local-ui";
-import { LocalDataPanel } from "@/components/local-tools/local-data-panel";
 import { LocalToolsLoading, useLocalToolRunner } from "@/components/local-tools/local-tool-runner";
 
 /** The landing page: the whole flow in order, with a way into every step. */
@@ -15,8 +14,8 @@ export function LocalGuidePanel() {
 
   const chips: { label: string; ok: boolean }[] = [
     { label: "India scanner", ok: status.indiaScan },
-    { label: "Career pages", ok: status.scanCareer },
-    { label: "Startups", ok: status.scanAtsFull },
+    { label: "Portal scan", ok: status.scanAll },
+    { label: "ATS wrappers", ok: status.scanCareer },
     { label: "Company directory", ok: status.harvestCompanies },
   ];
 
@@ -95,15 +94,30 @@ export function LocalGuidePanel() {
         );
       })}
 
-      <LocalDataPanel id="data" />
-
-      <p className="text-xs text-faint">
-        Optional: the <Link href="/local/companies" className="text-muted underline-offset-2 hover:underline">company
-        directory</Link> lists every employer your scans have seen so you can target them on purpose. The written
-        version of this guide is <code className="text-muted">docs/portal-expansion-plan.md</code>. Same data map:
-        jump to <Link href="/local#data" className="text-muted underline-offset-2 hover:underline">#data</Link> or{" "}
-        <Link href="/local/setup#data" className="text-muted underline-offset-2 hover:underline">Setup → Data</Link>.
-      </p>
+      <div id="data" className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-5">
+        <h2 className="text-sm font-semibold text-foreground">Cleanup, resets & data map</h2>
+        <p className="mt-2 text-xs text-muted">
+          Every reset script can be previewed (dry-run) or run from the browser — install into <code>local/</code> once,
+          then use Preview / Run on each action. Your CV, profile and board logins are never wiped.
+        </p>
+        <Link
+          href="/local/cleanup"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-600 px-4 py-2 text-sm font-medium text-white dark:bg-amber-700"
+        >
+          Open Cleanup (step 13) <ArrowRight className="size-4" />
+        </Link>
+        <p className="mt-3 text-xs text-faint">
+          Data stages & manual clears:{" "}
+          <Link href="/local/setup#data" className="text-muted underline-offset-2 hover:underline">
+            Setup → Data
+          </Link>
+          . Optional{" "}
+          <Link href="/local/companies" className="text-muted underline-offset-2 hover:underline">
+            company directory
+          </Link>
+          .
+        </p>
+      </div>
     </div>
   );
 }

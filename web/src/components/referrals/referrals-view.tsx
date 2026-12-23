@@ -115,11 +115,8 @@ export function ReferralsView() {
           </h1>
           <p className="text-sm text-muted max-w-xl">
             Target <strong>{data?.peersPerCompany ?? 3} mid-level engineers</strong> per funnel
-            company (no founders/exec). Separate from{" "}
-            <a href="/network" className="underline underline-offset-2">
-              Network
-            </a>{" "}
-            (long-term nurture) and from your Connections export.
+            company (no founders/exec). Uses your local Connections export — not application
+            follow-ups.
           </p>
         </header>
 

@@ -680,6 +680,10 @@
 #   action: label        # label (default: keep every row, mark `above band`) | drop
 #   # years: 4           # overrides candidate.years_of_experience for scanning
 #   # concurrency: 4     # parallel JD requests (1-16)
+#   # india_card_drop_boards:  # local/india-scan only: which boards may DROP on card YoE.
+#   #   - naukri          # default set: naukri, hirist, peerlist, cutshort, foundit
+#   #   - hirist          # linkedin, indeed-india, instahyre, wellfound parse for labels but
+#   #   - peerlist        # do not drop unless you add them here (experimental on list cards)
 #
 # Example, strict: 3 years, stretch_years: 0 keeps "2-4" and "3-5" (floors 2
 # and 3) and marks "4+", "5-7" and "5+" above band (or drops them with

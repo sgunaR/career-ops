@@ -7,6 +7,7 @@ import { INDIA_BOARDS } from "@/lib/local-tools-shared";
 import { LocalBoardHealth } from "@/components/local-tools/local-board-health";
 import { LocalToolLog, LocalToolsLoading, useLocalToolRunner } from "@/components/local-tools/local-tool-runner";
 import { CopyLine } from "@/components/local-tools/local-ui";
+import { LocalIndiaConfigPanel } from "@/components/local-tools/local-india-config-panel";
 
 export function LocalIndiaPanel() {
   const { status, busy, label, logs, result, refresh, start } = useLocalToolRunner();
@@ -64,9 +65,16 @@ export function LocalIndiaPanel() {
           often than a daily single-board scan would). Test with <em>dry-run</em> first. If a board shows amber below, click{" "}
           <strong>Login</strong> for it. Results land in{" "}
           <Link href="/pipeline" className="text-brand hover:underline">Pipeline</Link>; the same title and location filters from{" "}
-          <code>portals.yml</code> apply to every board.
+          <code>portals.yml</code> apply to every board. Board search geography defaults to{" "}
+          <strong className="text-foreground">Hyderabad</strong> in <code>local/india-scan/config.yml</code>.
+          {" "}
+          <strong className="text-foreground">{INDIA_BOARDS.length} boards</strong> (Wellfound removed).{" "}
+          <strong>Max pages</strong> is URL pagination; Cutshort profile-tags uses lazy-scroll in config instead.
+          Hirist and Peerlist use role/category feeds when set to <code>categories</code> mode.
         </p>
       </div>
+
+      <LocalIndiaConfigPanel />
 
       <LocalBoardHealth
         lane="india"
@@ -99,7 +107,7 @@ export function LocalIndiaPanel() {
             </select>
           </label>
           <label className="text-xs text-muted">
-            Max pages
+            Max pages (URL boards)
             <input
               type="number"
               min={1}
@@ -128,9 +136,9 @@ export function LocalIndiaPanel() {
             disabled={busy || !status.indiaScan}
             onClick={() => void start("india-scan", { boards: [...INDIA_BOARDS], maxPages, dryRun })}
             className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-50"
-            title="All 9 boards — weekly sweep, not a daily habit"
+            title={`All ${INDIA_BOARDS.length} boards — weekly sweep, not a daily habit`}
           >
-            All boards
+            All {INDIA_BOARDS.length} boards
           </button>
           <button
             type="button"
@@ -162,7 +170,9 @@ export function LocalIndiaPanel() {
         <div className="mt-3 space-y-1.5">
           <CopyLine text={`node local/india-scan/run.mjs --board ${board} --max-pages ${maxPages}`} />
           <div>
-            <p className="mb-1 text-xs text-faint">All 9 boards at once (weekly sweep, not a daily habit):</p>
+            <p className="mb-1 text-xs text-faint">
+              All {INDIA_BOARDS.length} boards (weekly sweep; uses <code>--all</code>):
+            </p>
             <CopyLine text={`node local/india-scan/run.mjs --all --max-pages ${maxPages}`} />
           </div>
         </div>

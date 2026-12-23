@@ -31,32 +31,60 @@ For day-to-day targeting, prefer **`hyderabad-open-jobs-employers.tsv`** (Levels
 
 **Not every row is a verified GCC office** — confirm on the employer careers page before `discover-ats` / apply.
 
-### Grow the job-board harvest (optional)
-
-1. In Cursor, run Levels.fyi MCP `search-jobs` with `locationSlug: greater-hyderabad-area`, queries like `software engineer`, `devops`, `product manager`; page with `offset` / `nextOffset`, `limit: 25`.
-2. Save each response under `seeds/levels-fyi/jobs-pages/page-*.json` (must include a top-level `jobs` array).
-3. `node batch/levels-fyi-harvest-hyderabad-jobs.mjs` → `hyderabad-levels-jobs.json`
-4. Re-run `node batch/levels-fyi-build-hyderabad.mjs` and regenerate `hyderabad-open-jobs-employers.tsv` (or filter TSV where `sources` contains `levels-jobs`).
-
-## Make `npm run scan` use the full Levels list (batched)
-
-Scan only hits **resolved ATS boards**, not raw company names. The 65k TSV is the **probe queue**:
+### Grow the job-board harvest (CLI — same MCP as Cursor)
 
 ```bash
-# Repeat until offset reaches 65k (resume continues automatically)
-node batch/levels-fyi-discover-batch.mjs --limit 200
-node batch/levels-fyi-discover-batch.mjs --resume --limit 200
+# Uses india-scan keywords (or portals title_filter) + Hyderabad location
+npm run levels:search-jobs
+npm run levels:search-jobs -- --dry-run
+npm run levels:search-jobs -- --query "full stack engineer" --max-pages 3
 ```
 
-Writes `discovered-tracked-companies.json`. In `portals.yml` (uncomment when ready):
+Optional override: copy `templates/config/levels-fyi-search.example.yml` → `config/levels-fyi-search.yml`.
 
-```yaml
-tracked_companies_extra: seeds/levels-fyi/discovered-tracked-companies.json
+Writes `levels-search-companies.{json,tsv}`, raw pages under `jobs-pages/levels-search-*.json`, and **appends to `data/pipeline.md` + one `added` row per new URL in `data/scan-history.tsv`** when the **job title** matches **`portals.yml` `title_filter`** (same tracked roles as `npm run scan`). MCP `search-jobs` uses **`postedWithinDays: 10`** (cap; override in `config/levels-fyi-search.yml` cannot exceed 10). India scan and `npm run scan` keep `portals.yml` age rules. MCP keywords only discover candidates on Levels; they do not bypass title_filter. Re-ingest saved pages:
+
+```bash
+npm run levels:ingest-pipeline
 ```
 
-Then `npm run scan` merges those boards with your normal `tracked_companies` and applies `title_filter` / `location_filter` (Hyderabad, India, etc.).
+Then:
 
-**Expectations:** most of 65k will **not** resolve (no public GH/Lever/Ashby slug, or zero open jobs). Workday needs manual hints — batch skips Workday. A full run takes **days** of probing; start with `--limit 50` and watch `discover-batch-state.json`.
+```bash
+node batch/levels-fyi-harvest-hyderabad-jobs.mjs
+node batch/levels-fyi-build-hyderabad.mjs
+```
+
+Manual MCP path (still supported): save Cursor `search-jobs` JSON as `jobs-pages/page-*.json`, then run the harvest commands above.
+
+## Make `npm run scan` grow the ATS net from the 65k list
+
+Scan only hits **resolved ATS boards**, not raw company slugs. The 65k TSV is the **probe queue**.
+
+**Default:** `npm run scan` runs **deep discover (~25 companies, resume)** then **scan.mjs** with `portals.yml` `tracked_companies_extra` → `discovered-tracked-companies.json`. Your `title_filter` and `location_filter` apply to every board.
+
+**Deep discover** (after slug probes fail): Levels company page + corporate `/careers` guesses + optional search → harvest ATS URLs → probe with the full `providers/` layer (Workday included when a URL is found). Slug-only fast path: `npm run discover:levels-batch -- --shallow`.
+
+```bash
+npm run scan                          # deep discover +25, then scan all known boards
+npm run scan -- --skip-discover       # scan only (no new probes)
+npm run scan -- --discover-limit 40   # bigger discover batch this run
+npm run scan -- --hyderabad           # probe Hyderabad subset instead of full 65k
+npm run scan:core                     # scan.mjs only (no discover step)
+npm run discover:levels-loop -- --limit 25 --max-batches 500   # overnight 65k walk
+```
+
+Manual discover (same as step 1 inside `npm run scan`):
+
+```bash
+npm run discover:levels-batch -- --resume --limit 25
+```
+
+Optional: `config/levels-ats-scan.yml` (copy from `templates/config/levels-ats-scan.example.yml`) to set `discover_limit_per_run`, `hyderabad_only`, etc. Unresolved companies log to `discover-unresolved.jsonl` (runtime — do not commit).
+
+**On sgunaR fork:** `portals.yml` usually points `tracked_companies_extra` at `discovered-hyderabad-tracked-companies.json`. Prefer Hyderabad discover over the 65k loop unless you intentionally want a global walk. See [COLLABORATOR_SETUP.md](../../COLLABORATOR_SETUP.md).
+
+**Expectations:** many of 65k still will not resolve (JS-only portals, no public URL, zero open jobs). A full walk takes **days** — loop with `discover:levels-loop` and watch `discover-batch-state.json`.
 
 ## Push to remote
 

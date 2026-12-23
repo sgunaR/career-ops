@@ -1,5 +1,5 @@
 import path from "node:path";
-import { walkOutputEntries } from "../../../lib/output-layout.mjs";
+import { walkOutputEntries } from "./output-layout.mjs";
 
 /**
  * PDF paths relative to output/ (includes output/YYYY/MM/DD/… nesting).

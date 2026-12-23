@@ -1,0 +1,22 @@
+# Optional — copy to config/levels-ats-scan.yml (user layer).
+# Controls the Levels 65k → ATS discover → npm run scan pipeline.
+
+# Companies probed per run (resume continues discover-batch-state.json).
+# Set 0 to skip discovery and only scan boards already in discovered-tracked-companies.json.
+# Deep discover (Levels page + site harvest + search) runs per company — keep batches modest.
+discover_limit_per_run: 35
+
+# Parallel companies per batch (slug probe + deep harvest). Max 16.
+discover_concurrency: 10
+
+# Pause between loop batches (ms). Keep a small sleep to avoid hammering APIs.
+discover_pause_ms: 500
+
+# Set true to skip DuckDuckGo in deep discover (faster, fewer long-tail hits).
+# skip_deep_web_search: false
+
+# JSON sidecar merged into scan as tracked_companies_extra.
+extra_boards: seeds/levels-fyi/discovered-tracked-companies.json
+
+# When true, probe hyderabad-companies.tsv instead of the full 65k list (faster, India-focused).
+hyderabad_only: false

@@ -6,11 +6,26 @@ import {
   DATA_STAGES,
   MANUAL_CLEAR,
   NEVER_AUTO_CLEAR,
+  type ClearCommand,
 } from "@/lib/local-data-inventory";
 import { CopyLine, LocalSection, Pill } from "@/components/local-tools/local-ui";
 
 /** What each stage writes on disk, plus copy-ready clear commands. */
-export function LocalDataPanel({ id = "data" }: { id?: string }) {
+export function LocalDataPanel({
+  id = "data",
+  hideClearCommands = false,
+  runner,
+}: {
+  id?: string;
+  /** Cleanup tab lists commands with Run buttons; hide duplicate list here */
+  hideClearCommands?: boolean;
+  runner?: {
+    busy: boolean;
+    canRun: (cmd: ClearCommand) => boolean;
+    onPreview: (cmd: ClearCommand) => void;
+    onRun: (cmd: ClearCommand) => void;
+  };
+}) {
   return (
     <LocalSection id={id} title="Data created & how to clear it" hint="Scan → evaluate → CV → apply">
       <p className="text-xs text-muted">
@@ -52,28 +67,55 @@ export function LocalDataPanel({ id = "data" }: { id?: string }) {
         </ul>
       </div>
 
-      <div className="mt-5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
-        <div className="flex items-center gap-2">
-          <Trash2 className="size-4 text-amber-600 dark:text-amber-400" />
-          <h3 className="text-sm font-semibold text-foreground">Clear commands</h3>
+      {!hideClearCommands && (
+        <div className="mt-5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
+          <div className="flex items-center gap-2">
+            <Trash2 className="size-4 text-amber-600 dark:text-amber-400" />
+            <h3 className="text-sm font-semibold text-foreground">Clear commands</h3>
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            From the repo root. Backups are created unless you pass <code>--no-backup</code>. For Run buttons, open the{" "}
+            <a href="/local/cleanup" className="text-brand hover:underline">
+              Cleanup
+            </a>{" "}
+            tab.
+          </p>
+          <ul className="mt-3 space-y-3">
+            {CLEAR_COMMANDS.map((c) => (
+              <li key={c.id}>
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-foreground">{c.label}</span>
+                  {c.danger === "hard" ? <Pill tone="warn">destructive</Pill> : <Pill>safe-ish</Pill>}
+                </div>
+                {c.note && <p className="mb-1 text-[11px] text-faint">{c.note}</p>}
+                {runner && c.webRun && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={runner.busy || !runner.canRun(c)}
+                      onClick={() => runner.onPreview(c)}
+                      className="rounded-full border border-border px-3 py-1 text-[11px] font-medium disabled:opacity-50"
+                    >
+                      Preview
+                    </button>
+                    {c.webRun.dryRun !== true && (
+                      <button
+                        type="button"
+                        disabled={runner.busy || !runner.canRun(c)}
+                        onClick={() => runner.onRun(c)}
+                        className="rounded-full bg-amber-600 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-50"
+                      >
+                        Run
+                      </button>
+                    )}
+                  </div>
+                )}
+                <CopyLine text={c.command} />
+              </li>
+            ))}
+          </ul>
         </div>
-        <p className="mt-1 text-xs text-muted">
-          From the repo root. Backups are created unless you pass <code>--no-backup</code>. Buttons for the common
-          ones also live under Setup → Maintenance.
-        </p>
-        <ul className="mt-3 space-y-3">
-          {CLEAR_COMMANDS.map((c) => (
-            <li key={c.command}>
-              <div className="mb-1 flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-foreground">{c.label}</span>
-                {c.danger === "hard" ? <Pill tone="warn">destructive</Pill> : <Pill>safe-ish</Pill>}
-              </div>
-              {c.note && <p className="mb-1 text-[11px] text-faint">{c.note}</p>}
-              <CopyLine text={c.command} />
-            </li>
-          ))}
-        </ul>
-      </div>
+      )}
 
       <div className="mt-5 rounded-lg border border-border p-3">
         <div className="flex items-center gap-2">

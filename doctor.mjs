@@ -100,7 +100,7 @@ try {
 // silently diagnosed THIS checkout instead of the one asked for. Handled via
 // lib/cli-flags.mjs's validateFlags() (#2775), which rejects unrecognized
 // flags before --help so `--help --bogus` still errors.
-const KNOWN_FLAGS = ['--target', '--json', '--init-templates', '--strict', '--cli', '--check-data', '--help', '-h'];
+const KNOWN_FLAGS = ['--target', '--json', '--init-templates', '--init-local', '--strict', '--cli', '--check-data', '--help', '-h'];
 
 // Both take a value, as the next argv token or as `--flag=value`. validateFlags
 // accepts either form, so both are read with flagValue(): an indexOf() lookup
@@ -111,6 +111,7 @@ const USAGE = `Usage:
   node doctor.mjs                    # run the setup diagnostic
   node doctor.mjs --json             # read-only machine-readable onboarding state
   node doctor.mjs --json --init-templates # create missing personalization files for onboarding
+  node doctor.mjs --json --init-local    # bootstrap gitignored local/ + data scan scaffold
   node doctor.mjs --strict           # also probe portals.yml entries (network)
   node doctor.mjs --target <path>    # diagnose another career-ops checkout
   node doctor.mjs --cli <name>       # check a specific CLI's integration
@@ -156,8 +157,9 @@ const profileFromEnvFile = (root) => {
 // tests/doctor-tracked-bak-files.test.mjs already exercises it.
 const JSON_OUT = argv.includes('--json');
 const INIT_TEMPLATES = argv.includes('--init-templates');
-if (INIT_TEMPLATES && !JSON_OUT) {
-  console.error('Error: --init-templates requires --json');
+const INIT_LOCAL = argv.includes('--init-local');
+if ((INIT_TEMPLATES || INIT_LOCAL) && !JSON_OUT) {
+  console.error('Error: --init-templates and --init-local require --json');
   process.exit(1);
 }
 // --strict adds a live reachability probe of every portals.yml entry (network).
@@ -2133,6 +2135,17 @@ async function onboardingState(root) {
       return { id: m.id, hooks: m.hooks, enabled: s.enabled, missingEnv: s.missingEnv };
     });
   } catch { plugins = []; }
+  if (INIT_LOCAL && userLayerWritable) {
+    const { runLocalBootstrap } = await import('./lib/local-layout.mjs');
+    const lb = runLocalBootstrap(codeRoot, { silent: true });
+    if (lb.ok) autoCopied.push('local/ (workspace bootstrap)');
+    else if (lb.status !== null) {
+      warnings.push('local workspace bootstrap failed — run: npm run bootstrap:local');
+    } else {
+      warnings.push('templates/local/bootstrap.mjs missing — pull latest career-ops for local/ installer');
+    }
+  }
+
   return {
     onboardingNeeded: missing.length > 0 || emptyPrereqs.length > 0 || sampleProfile,
     data_root: root,

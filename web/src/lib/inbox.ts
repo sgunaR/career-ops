@@ -119,6 +119,16 @@ export function postedAgo(postedAt: string, now: number): string {
 
 // Freshness windows mirror the Explore "posted within" segmented control so the two
 // surfaces feel like one system. A posting passes a window if its age ≤ the window.
+/** Lowercased haystack for inbox keyword search (company, role, location, URL). */
+export function inboxSearchHaystack(job: {
+  company: string;
+  role: string;
+  location?: string;
+  url: string;
+}): string {
+  return `${job.company} ${job.role} ${job.location ?? ""} ${job.url}`.toLowerCase();
+}
+
 export const FRESHNESS_WINDOWS = [
   { label: "24h", days: 1 },
   { label: "3d", days: 3 },

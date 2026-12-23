@@ -24,6 +24,16 @@ function exists(rel: string): boolean {
   }
 }
 
+/** Stable CLI paths: root stub or canonical subfolder script. */
+function localScript(name: string, subdir: "maintenance" | "scanners"): string | null {
+  const root = careerOpsRoot();
+  const candidates = [path.join(root, "local", name), path.join(root, "local", subdir, name)];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
 export function getLocalToolsStatus(): LocalToolsStatus {
   const indiaScan = exists("local/india-scan/run.mjs");
   return {
@@ -37,15 +47,19 @@ export function getLocalToolsStatus(): LocalToolsStatus {
     root: careerOpsRoot(),
     indiaScan,
     indiaConfig: exists("local/india-scan/config.yml"),
-    scanCompanies: exists("local/scan-companies.mjs"),
-    scanCareer: exists("local/scan-career.mjs"),
+    scanAll: exists("scan.mjs"),
+    scanCompanies: Boolean(localScript("scan-companies.mjs", "scanners")),
+    scanCareer: Boolean(localScript("scan-career.mjs", "scanners")),
     scanAtsFull: exists("scan-ats-full.mjs"),
     companyFunded: exists("company-funded.mjs"),
-    harvestCompanies: exists("local/harvest-companies.mjs"),
-    resetInbox: exists("local/reset-scan-inbox.mjs"),
-    resetEvaluations: exists("local/reset-evaluations.mjs"),
-    cleanLiveness: exists("local/clean-liveness-temps.mjs"),
+    harvestCompanies: Boolean(localScript("harvest-companies.mjs", "scanners")),
+    resetInbox: Boolean(localScript("reset-scan-inbox.mjs", "maintenance")),
+    resetEvaluations: Boolean(localScript("reset-evaluations.mjs", "maintenance")),
+    resetAll: Boolean(localScript("reset-all.mjs", "maintenance")),
+    cleanLiveness: Boolean(localScript("clean-liveness-temps.mjs", "maintenance")),
     bootstrap: exists("templates/india-scan/bootstrap.mjs"),
+    bootstrapLocal: exists("templates/local/bootstrap.mjs"),
+    bootstrapLocalReset: exists("templates/local-reset/bootstrap.mjs"),
     boards: INDIA_BOARDS,
   };
 }
@@ -64,6 +78,16 @@ export type RunRequest = {
   /** Required for destructive resets */
   confirm?: boolean;
   pipelineOnly?: boolean;
+  historyOnly?: boolean;
+  runsOnly?: boolean;
+  livenessOnly?: boolean;
+  alsoPortalHealth?: boolean;
+  reportsOnly?: boolean;
+  trackerOnly?: boolean;
+  alsoTrackerAdditions?: boolean;
+  alsoOutput?: boolean;
+  keepOutput?: boolean;
+  keepTrackerAdditions?: boolean;
 };
 
 function assertBoard(name: string): string {
@@ -72,6 +96,14 @@ function assertBoard(name: string): string {
     throw new Error(`Unknown India board: ${name}`);
   }
   return b;
+}
+
+function resetArgv(req: RunRequest): string[] {
+  if (req.dryRun) return ["--dry-run"];
+  if (!req.confirm) {
+    throw new Error("Destructive reset requires confirm: true or dryRun: true");
+  }
+  return ["--yes"];
 }
 
 function sanitizeCompany(name: string): string {
@@ -95,6 +127,16 @@ export function buildLocalToolCommand(req: RunRequest): { script: string; args: 
       : 1;
 
   switch (req.action) {
+    case "bootstrap-local": {
+      if (!status.bootstrapLocal) {
+        throw new Error("templates/local/bootstrap.mjs not found — pull latest career-ops");
+      }
+      return {
+        script: path.join(root, "templates/local/bootstrap.mjs"),
+        args: [],
+        label: "Bootstrap local/ workspace + data scan files",
+      };
+    }
     case "bootstrap-india": {
       if (!status.bootstrap) throw new Error("templates/india-scan/bootstrap.mjs not found");
       return {
@@ -125,9 +167,12 @@ export function buildLocalToolCommand(req: RunRequest): { script: string; args: 
       const args: string[] = ["--max-pages", String(maxPages)];
       if (req.dryRun) args.push("--dry-run");
       const list = (req.boards?.length ? req.boards : req.board ? [req.board] : []).map(assertBoard);
-      if (list.length === 1) args.push("--board", list[0]);
-      else if (list.length > 1) args.push("--boards", list.join(","));
-      else args.push("--board", "naukri");
+      const fullSweep =
+        list.length === INDIA_BOARDS.length && INDIA_BOARDS.every((b) => list.includes(b));
+      if (list.length === 0) args.push("--board", "naukri");
+      else if (fullSweep) args.push("--all");
+      else if (list.length === 1) args.push("--board", list[0]);
+      else args.push("--boards", list.join(","));
       return {
         script,
         args,
@@ -135,10 +180,19 @@ export function buildLocalToolCommand(req: RunRequest): { script: string; args: 
       };
     }
     case "scan-all": {
-      const script = path.join(root, "scan.mjs");
+      const orchestrator = path.join(root, "batch/levels-ats-scan.mjs");
+      const core = path.join(root, "scan.mjs");
+      const useLevels = fs.existsSync(orchestrator);
+      const script = useLevels ? orchestrator : core;
       if (!fs.existsSync(script)) throw new Error("scan.mjs missing");
-      const args = req.dryRun ? ["--dry-run"] : [];
-      return { script, args, label: "npm-equivalent scan (all portals.yml)" };
+      const args: string[] = [];
+      if (useLevels && req.dryRun) args.push("--skip-discover");
+      if (req.dryRun) args.push("--dry-run");
+      return {
+        script,
+        args,
+        label: useLevels ? "npm run scan (discover + portals)" : "npm-equivalent scan (all portals.yml)",
+      };
     }
     case "scan-companies": {
       if (!status.scanCompanies) throw new Error("local/scan-companies.mjs missing");
@@ -147,7 +201,7 @@ export function buildLocalToolCommand(req: RunRequest): { script: string; args: 
       const args = [companies.join(",")];
       if (req.dryRun) args.push("--dry-run");
       return {
-        script: path.join(root, "local/scan-companies.mjs"),
+        script: localScript("scan-companies.mjs", "scanners")!,
         args,
         label: `Scan companies: ${companies.join(", ")}`,
       };
@@ -158,7 +212,7 @@ export function buildLocalToolCommand(req: RunRequest): { script: string; args: 
       const args = ["--company", company, "--max-pages", String(maxPages)];
       if (req.dryRun) args.push("--dry-run");
       return {
-        script: path.join(root, "local/scan-career.mjs"),
+        script: localScript("scan-career.mjs", "scanners")!,
         args,
         label: `Career page scan: ${company}`,
       };
@@ -205,40 +259,106 @@ export function buildLocalToolCommand(req: RunRequest): { script: string; args: 
       if (cli) args.push("--cli", cli);
       const cliLabel = cli || process.env.CAREER_OPS_CLI || "configured CLI";
       return {
-        script: path.join(root, "local/harvest-companies.mjs"),
+        script: localScript("harvest-companies.mjs", "scanners")!,
         args,
         label: req.aiOnly
           ? `Classify unknowns with AI (${cliLabel})`
           : `Refresh company directory (heuristics + AI via ${cliLabel})`,
       };
     }
-    case "reset-inbox": {
-      if (!status.resetInbox) throw new Error("local/reset-scan-inbox.mjs missing");
-      if (!req.confirm) throw new Error("reset-inbox requires confirm: true");
-      const args = ["--yes"];
-      if (req.pipelineOnly) args.push("--pipeline-only");
+    case "levels-search-jobs": {
+      const script = path.join(root, "batch/levels-fyi-search-jobs.mjs");
+      if (!fs.existsSync(script)) {
+        throw new Error("batch/levels-fyi-search-jobs.mjs missing — pull latest career-ops");
+      }
+      const args: string[] = [];
+      if (req.dryRun) args.push("--dry-run");
+      if (typeof req.maxPages === "number" && req.maxPages >= 1 && req.maxPages <= 10) {
+        args.push("--max-pages", String(req.maxPages));
+      }
       return {
-        script: path.join(root, "local/reset-scan-inbox.mjs"),
+        script,
         args,
-        label: req.pipelineOnly ? "Reset pipeline Pending only" : "Reset discovery inbox",
+        label: req.dryRun ? "Preview Levels.fyi job search (config keywords)" : "Levels.fyi job search → company list",
+      };
+    }
+    case "bootstrap-local-reset": {
+      if (!status.bootstrapLocalReset) {
+        throw new Error("templates/local-reset/bootstrap.mjs not found — pull latest career-ops");
+      }
+      return {
+        script: path.join(root, "templates/local-reset/bootstrap.mjs"),
+        args: [],
+        label: "Install local reset/cleanup scripts",
+      };
+    }
+    case "reset-inbox": {
+      if (!status.resetInbox) {
+        throw new Error("local/reset-scan-inbox.mjs missing — open Local → Cleanup and install scripts");
+      }
+      const args = resetArgv(req);
+      if (req.pipelineOnly) args.push("--pipeline-only");
+      if (req.historyOnly) args.push("--history-only");
+      if (req.runsOnly) args.push("--runs-only");
+      if (req.livenessOnly) args.push("--liveness-temps-only");
+      if (req.alsoPortalHealth) args.push("--also-portal-health");
+      const label = req.pipelineOnly
+        ? "Reset pipeline Pending only"
+        : req.historyOnly
+          ? "Reset scan history only"
+          : req.runsOnly
+            ? "Reset scan-run counters only"
+            : req.livenessOnly
+              ? "Reset liveness temp files (inbox script)"
+              : "Reset discovery inbox";
+      return {
+        script: localScript("reset-scan-inbox.mjs", "maintenance")!,
+        args,
+        label,
       };
     }
     case "reset-evaluations": {
-      if (!status.resetEvaluations) throw new Error("local/reset-evaluations.mjs missing");
-      if (!req.confirm) throw new Error("reset-evaluations requires confirm: true");
+      if (!status.resetEvaluations) {
+        throw new Error("local/reset-evaluations.mjs missing — open Local → Cleanup and install scripts");
+      }
+      const args = resetArgv(req);
+      if (req.reportsOnly) args.push("--reports-only");
+      if (req.trackerOnly) args.push("--tracker-only");
+      if (req.alsoTrackerAdditions) args.push("--also-tracker-additions");
+      if (req.alsoOutput) args.push("--also-output");
+      const label = req.reportsOnly
+        ? "Reset reports only"
+        : req.trackerOnly
+          ? "Reset applications tracker only"
+          : req.alsoOutput
+            ? "Reset evaluations + output PDFs"
+            : "Reset evaluations (reports + tracker)";
       return {
-        script: path.join(root, "local/reset-evaluations.mjs"),
-        args: ["--yes"],
-        label: "Reset evaluations (reports + tracker)",
+        script: localScript("reset-evaluations.mjs", "maintenance")!,
+        args,
+        label,
+      };
+    }
+    case "reset-all": {
+      if (!status.resetAll) {
+        throw new Error("local/reset-all.mjs missing — open Local → Cleanup and install scripts");
+      }
+      const args = resetArgv(req);
+      if (req.keepOutput) args.push("--keep-output");
+      if (req.keepTrackerAdditions) args.push("--keep-tracker-additions");
+      return {
+        script: localScript("reset-all.mjs", "maintenance")!,
+        args,
+        label: req.keepOutput ? "Reset all operational data (keep output/)" : "Reset all operational data",
       };
     }
     case "clean-liveness": {
       if (!status.cleanLiveness) throw new Error("local/clean-liveness-temps.mjs missing");
-      if (!req.confirm) throw new Error("clean-liveness requires confirm: true");
+      const args = resetArgv(req);
       return {
-        script: path.join(root, "local/clean-liveness-temps.mjs"),
-        args: ["--yes"],
-        label: "Clean liveness temp files",
+        script: localScript("clean-liveness-temps.mjs", "maintenance")!,
+        args,
+        label: req.dryRun ? "Preview liveness temp cleanup" : "Clean liveness temp files",
       };
     }
     default:

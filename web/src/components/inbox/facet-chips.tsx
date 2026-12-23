@@ -3,6 +3,7 @@
 import { Search, X } from "lucide-react";
 import type { AtsSource } from "@/lib/explore";
 import { ATS_LABEL } from "@/lib/explore";
+type InboxChannel = "ats" | "linkedin" | "levels" | "india" | "other";
 import { FRESHNESS_WINDOWS, type Seniority } from "@/lib/inbox";
 import { CostBadge } from "@/components/cost/cost-badge";
 import { cn } from "@/lib/cn";
@@ -57,12 +58,19 @@ export function FacetChips({
   setLocQ,
   kw,
   setKw,
+  channels,
+  toggleChannel,
+  availChannels,
+  eligibility,
+  setEligibility,
+  showEligibilityFilter,
   availSources,
   availSeniorities,
   resultCount,
   totalCount,
   anyActive,
   onClear,
+  showSearchField = true,
 }: {
   within: number | null;
   setWithin: (d: number | null) => void;
@@ -74,27 +82,58 @@ export function FacetChips({
   setLocQ: (v: string) => void;
   kw: string;
   setKw: (v: string) => void;
+  channels: Set<InboxChannel>;
+  toggleChannel: (c: InboxChannel) => void;
+  availChannels: InboxChannel[];
+  eligibility: "all" | "ok" | "warn";
+  setEligibility: (v: "all" | "ok" | "warn") => void;
+  showEligibilityFilter: boolean;
   availSources: AtsSource[];
   availSeniorities: Seniority[];
   resultCount: number;
   totalCount: number;
   anyActive: boolean;
   onClear: () => void;
+  /** When false, search lives in the pipeline page header (URL-synced). */
+  showSearchField?: boolean;
 }) {
   const t = useT();
+  function translateChannel(c: InboxChannel): string {
+    switch (c) {
+      case "ats":
+        return t("ATS careers");
+      case "linkedin":
+        return t("LinkedIn");
+      case "levels":
+        return t("Levels.fyi");
+      case "india":
+        return t("India boards");
+      case "other":
+        return t("Other");
+    }
+  }
+
   return (
-    <div className="space-y-2.5">
+    <div className="sticky top-0 z-10 -mx-1 space-y-2.5 rounded-xl border border-border bg-background/95 px-1 py-3 backdrop-blur-sm supports-[backdrop-filter]:bg-background/80">
       {/* keyword search + live count */}
       <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-          <input
-            value={kw}
-            onChange={(e) => setKw(e.target.value)}
-            placeholder={t("Filter by company or role…")}
-            className="w-full rounded-lg border border-border bg-surface/60 py-2 pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40 max-sm:min-h-[44px]"
-          />
-        </div>
+        {showSearchField ? (
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+            <input
+              type="search"
+              aria-label={t("Search inbox")}
+              value={kw}
+              onChange={(e) => setKw(e.target.value)}
+              placeholder={t("Search company, role, location, or URL…")}
+              className="w-full rounded-lg border border-border bg-surface/60 py-2 pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40 max-sm:min-h-[44px] [&::-webkit-search-cancel-button]:appearance-none"
+            />
+          </div>
+        ) : (
+          <p className="min-w-0 flex-1 text-xs text-muted">
+            {t("Use the search box above, or filter with the chips below.")}
+          </p>
+        )}
         <span className="shrink-0 text-xs text-muted">
           <span className="tabular-nums text-foreground">{resultCount}</span>
           <span className="text-faint">/{totalCount}</span>
@@ -120,11 +159,25 @@ export function FacetChips({
           ))}
         </div>
 
+        {availChannels.map((c) => (
+          <Pill key={c} on={channels.has(c)} onClick={() => toggleChannel(c)}>
+            {translateChannel(c)}
+          </Pill>
+        ))}
+
         {availSources.map((s) => (
           <Pill key={s} on={sources.has(s)} onClick={() => toggleSource(s)}>
             {ATS_LABEL[s]}
           </Pill>
         ))}
+
+        {showEligibilityFilter && (
+          <EligibilitySegment
+            value={eligibility}
+            onChange={setEligibility}
+            labels={{ all: t("All"), ok: t("Eligible"), warn: t("Check geo") }}
+          />
+        )}
 
         {availSeniorities.map((s) => (
           <Pill key={s} on={seniorities.has(s)} onClick={() => toggleSeniority(s)}>
@@ -157,6 +210,39 @@ export function FacetChips({
         <CostBadge kind="free" size="xs" />
         <span className="text-[11px] text-faint">{t("Filtering is free — only scoring uses tokens.")}</span>
       </div>
+    </div>
+  );
+}
+
+function EligibilitySegment({
+  value,
+  onChange,
+  labels,
+}: {
+  value: "all" | "ok" | "warn";
+  onChange: (v: "all" | "ok" | "warn") => void;
+  labels: { all: string; ok: string; warn: string };
+}) {
+  const options = [
+    { id: "all" as const, label: labels.all },
+    { id: "ok" as const, label: labels.ok },
+    { id: "warn" as const, label: labels.warn },
+  ];
+  return (
+    <div className="inline-flex shrink-0 rounded-lg border border-border bg-surface/40 p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          onClick={() => onChange(o.id)}
+          className={cn(
+            "rounded-md px-2.5 py-1 text-xs font-medium transition-colors max-sm:min-h-[44px]",
+            value === o.id ? "bg-brand-soft text-brand-text" : "text-muted hover:text-foreground",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }

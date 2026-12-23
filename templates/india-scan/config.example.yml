@@ -1,6 +1,6 @@
 # Copy to config.yml (bootstrap preserves config.yml on re-copy).
 
-# Boards to scrape. Implemented: naukri, linkedin, peerlist, cutshort, hirist, instahyre, foundit, indeed-india, wellfound.
+# Boards to scrape. Implemented: naukri, linkedin, peerlist, cutshort, hirist, instahyre, foundit, indeed-india.
 # Planned (skipped): apna
 # Defaults mirror discovery priority (§3.5): LinkedIn+Naukri essential; Peerlist/Cutshort/Hirist/Instahyre primary.
 boards:
@@ -12,7 +12,6 @@ boards:
   - instahyre
   - foundit
   - indeed-india
-  - wellfound
 
 # Search keyword sets — one search per keyword group per board.
 # Copy shape to local/india-scan/config.yml; keep SAP + DevOps + FS/Software balanced.
@@ -32,18 +31,22 @@ keywords:
 
 max_pages: 2   # default pages per keyword (override with --max-pages N; same idea as job-hunt-ai)
 fetch_full_details: false
+# Instahyre: list cards omit YoE. When experience_filter is on, run.mjs dedupes all keywords, fetches
+# workex_min/max once per job (public API), then opens job pages for any still missing YoE.
+# instahyre_yoe_page_fallback: true
+# instahyre_yoe_concurrency: 2
+# instahyre_yoe_pause_ms: 450
+instahyre_fetch_yoe: true
 
 # false = headed browser (easier login + fewer bot blocks). true = headless after session exists.
 headless: false
 
 # ── Where to search ─────────────────────────────────────────────────────────────
-# Every board below searches ALL of India by default. Name a city to narrow it.
+# Default: Hyderabad metro. Use "India" or blank on a board only if you want all-India again.
 
-# LinkedIn: one place or a list; each is searched separately. "India" is exact; any other text
-# is searched as typed (a city, "Singapore", "European Union", "United Arab Emirates").
-# LinkedIn has no "worldwide" search, so list the regions you want.
+# LinkedIn: one place or a list; each is searched separately.
 linkedin_locations:
-  - India
+  - Hyderabad
 # linkedin_remote_only: true keeps only remote roles (all locations above).
 linkedin_remote_only: false
 # How far back to look (days). 1 = LinkedIn "Past 24 hours" (f_TPR=r86400).
@@ -53,20 +56,26 @@ linkedin_remote_only: false
 # day filter on the site; portals.yml max_posting_age_hours still drops older cards.
 linkedin_days: 1
 
-# Blank or "India" = all India. A city (Hyderabad, Bangalore, Pune, ...) narrows the search.
-naukri_location: ""
-foundit_city: India        # India | Hyderabad | Bangalore | Pune | Mumbai | Chennai | Delhi | Noida | Gurgaon
-hirist_location: ""
-indeed_location: India
-instahyre_location: ""     # blank = all India; the site offers Bangalore, Gurgaon, Hyderabad, Work From Home
-cutshort_location: ""
-wellfound_location: india  # india | remote | a city slug such as hyderabad, bengaluru
+naukri_location: Hyderabad
+foundit_city: Hyderabad
+hirist_location: Hyderabad
+indeed_location: Hyderabad, Telangana
+instahyre_location: Hyderabad
+cutshort_location: Hyderabad
 
 # Peerlist lists jobs worldwide and cannot filter by place; true keeps only India / worldwide-remote roles.
 peerlist_india_only: true
+peerlist_scrape_mode: categories
+peerlist_categories:
+  - software-engineer
+  - frontend-engineer
+  - backend-engineer
+  - full-stack-engineer
+  - devops
+  - ai-engineer
 
 # Delay between page navigations (ms) — jitter added in scraper.
 request_delay_ms: 2500
 
-# Max new URLs written to pipeline per run (safety cap).
-max_new_offers: 40
+# Max new URLs per run. 0 or omit = no cap. Set a positive number to limit round-robin intake.
+max_new_offers: 0

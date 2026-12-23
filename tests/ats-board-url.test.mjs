@@ -104,7 +104,7 @@ const FORMS = [
   [{ ats: 'join', board: 'acme' }, 'https://join.com/companies/acme'],
   [{ ats: 'recruitee', board: 'acme' }, 'https://acme.recruitee.com'],
   [{ ats: 'breezy', board: 'acme' }, 'https://acme.breezy.hr'],
-  [{ ats: 'bamboohr', board: 'acme' }, 'https://acme.bamboohr.com'],
+  [{ ats: 'bamboohr', board: 'acme' }, 'https://acme.bamboohr.com/careers'],
   [{ ats: 'pinpoint', board: 'acme' }, 'https://acme.pinpointhq.com'],
   [{ ats: 'applicantpro', board: 'acme' }, 'https://acme.applicantpro.com/jobs/'],
   [{ ats: 'hibob', board: 'acme-641e1b39232b' }, 'https://acme-641e1b39232b.careers.hibob.com/jobs'],

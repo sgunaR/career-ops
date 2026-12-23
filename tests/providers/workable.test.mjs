@@ -8,7 +8,7 @@ console.log('\nProvider — workable');
 try {
   const workableModule = await import(pathToFileURL(join(ROOT, 'providers/workable.mjs')).href);
   const workable = workableModule.default;
-  const { parseWorkableMarkdown, parseWorkableWidget } = workableModule;
+  const { parseWorkableMarkdown, parseWorkableWidget, workableWidgetMatchesAccount } = workableModule;
 
   // detect() — auto-detection from careers_url
   if (workable.id === 'workable') pass('workable.id is "workable"');
@@ -24,6 +24,15 @@ try {
   const miss = workable.detect({ name: 'TestCo', careers_url: 'https://example.com/careers' });
   if (miss === null) pass('workable.detect() returns null for non-workable URLs');
   else fail(`workable.detect() should return null, got ${JSON.stringify(miss)}`);
+
+  if (
+    !workableWidgetMatchesAccount('1mg', { name: 'Workable', jobs: [{ title: 'x' }] })
+    && workableWidgetMatchesAccount('1kosmos', { name: '1Kosmos', jobs: [{ title: 'y' }] })
+  ) {
+    pass('workableWidgetMatchesAccount rejects Workable Inc hijack slug');
+  } else {
+    fail('workableWidgetMatchesAccount should reject unknown slug answering as Workable');
+  }
 
   // parse() — markdown table
   const sampleMd = [

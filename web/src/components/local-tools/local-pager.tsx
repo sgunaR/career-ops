@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { LOCAL_PATH } from "@/lib/local-workflow";
 
-/** Previous / next along the linear path: Guide → Setup → Outside India → India → Run → Apply. */
+/** Previous / next along the linear path: Guide → Setup → ATS & careers → India → Run → Apply. */
 export function LocalPager() {
   const pathname = usePathname();
   const i = LOCAL_PATH.findIndex((t) =>

@@ -1,7 +1,15 @@
+import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
+import * as yaml from 'js-yaml';
 import { CAREER_OPS_ROOT } from './paths.mjs';
-import { loadPortalsFilters } from './config.mjs';
+import { loadPortalsFilters, loadIndiaExperienceFilter } from './config.mjs';
+import { cardExperienceVerdict, parseCardYearsText } from '../../../lib/card-years.mjs';
+import {
+  inboxAdmitOffer,
+  inboxOfferDuplicateReason,
+  loadInboxDedupState,
+} from '../../../lib/inbox-offer-dedup.mjs';
 
 const scanModuleUrl = pathToFileURL(join(CAREER_OPS_ROOT, 'scan.mjs')).href;
 
@@ -15,10 +23,32 @@ async function getScan() {
 
 export async function buildFiltersFromPortals() {
   const { titleFilter, locationFilter, maxPostingAgeDays, priorityPostingAgeHours } = loadPortalsFilters();
+  const experienceCfg = loadIndiaExperienceFilter();
   const scan = await getScan();
+  const experience =
+    experienceCfg.enabled
+      ? {
+          enabled: true,
+          years: experienceCfg.years,
+          stretchYears: experienceCfg.stretchYears,
+          action: experienceCfg.action,
+          dropBoards: experienceCfg.dropBoards,
+          requireWorkexBoards: experienceCfg.requireWorkexBoards,
+        }
+      : { enabled: false };
+  if (experienceCfg.enabled === false && experienceCfg.resolved?.reason) {
+    console.warn(`⚠️  ${experienceCfg.resolved.reason}`);
+  } else if (experience.enabled) {
+    console.log(
+      `Experience (card): ${experience.years}y + ${experience.stretchYears}y stretch, action=${experience.action}, drop boards: ${[...experience.dropBoards].join(', ')}`,
+    );
+  }
   return {
     title: scan.buildTitleFilter(titleFilter),
     location: scan.buildLocationFilter(locationFilter),
+    experience,
+    hiristMaxExp: experienceCfg.hiristMaxExp,
+    hiristRequirePostedAt: experienceCfg.hiristRequirePostedAt === true,
     // Hard cutoff (max_posting_age_hours in portals.yml, e.g. 24h). Undated
     // offers always pass, same convention as scan.mjs.
     age: scan.buildPostingAgeFilter(maxPostingAgeDays),
@@ -30,8 +60,27 @@ export async function buildFiltersFromPortals() {
 export async function filterJob(job, filters) {
   if (!filters.title(job.title)) return 'title';
   if (!filters.location(job.location || '', job.url || '', job.title || '')) return 'location';
+  if (
+    filters.hiristRequirePostedAt &&
+    String(job.source || '').toLowerCase() === 'hirist' &&
+  !(typeof job.postedAt === 'number' && Number.isFinite(job.postedAt))
+  ) {
+    return 'age';
+  }
   if (filters.age && !filters.age(job.postedAt)) return 'age';
+  if (filters.experience?.enabled) {
+    const verdict = cardExperienceVerdict(filters.experience, job);
+    if (verdict === 'out') return 'experience';
+  }
   return null;
+}
+
+/** @param {object} job */
+export function experienceLabelForJob(job) {
+  const parsed = parseCardYearsText(
+    [job.experienceText, job.location, job.title, job.url].filter(Boolean).join(' '),
+  );
+  return parsed?.display ?? '';
 }
 
 /** Freshest-and-priority-first, same rule scan.mjs applies outside India. */
@@ -95,6 +144,7 @@ export async function recordScanHistory(buckets, { dryRun = false } = {}) {
     [buckets.title, 'skipped_title'],
     [buckets.location, 'skipped_location'],
     [buckets.age, 'skipped_age'],
+    [buckets.experience, 'skipped_experience'],
     [buckets.dup, 'skipped_dup'],
     [buckets.deferred, 'added'],
   ];
@@ -135,8 +185,25 @@ export async function recordScanRun(counters, { dryRun = false } = {}) {
   });
 }
 
+/** @deprecated Use loadInboxDedupForWriters — includes URL + company+role keys. */
 export async function loadSeenUrlSet() {
+  const dedup = await loadInboxDedupForWriters();
+  return dedup.seen;
+}
+
+export async function loadInboxDedupForWriters() {
   const scan = await getScan();
-  const { seen } = scan.loadSeenUrls({});
-  return seen;
+  const portalsPath = join(CAREER_OPS_ROOT, 'portals.yml');
+  const config = existsSync(portalsPath) ? yaml.load(readFileSync(portalsPath, 'utf8')) || {} : {};
+  return loadInboxDedupState(scan, config);
+}
+
+export async function inboxDuplicateReason(offer, dedup) {
+  const scan = await getScan();
+  return inboxOfferDuplicateReason(offer, dedup, scan);
+}
+
+export async function inboxAdmit(offer, dedup) {
+  const scan = await getScan();
+  inboxAdmitOffer(offer, dedup, scan);
 }

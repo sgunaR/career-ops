@@ -51,33 +51,28 @@
 # common foreign hubs. Customize to your geography.
 
 location_filter:
-  # Target India-based roles plus genuinely remote roles. Missing location still passes.
+  # Hyderabad metro + remote-friendly postings (profile: Hyderabad, India).
   allow:
     - "Remote"
     - "Anywhere"
     - "Worldwide"
-    - "India"
     - "Hyderabad"
-    - "Bangalore"
-    - "Bengaluru"
-    - "Pune"
-    - "Chennai"
-    - "Gurgaon"
-    - "Gurugram"
-    - "Noida"
-    - "Delhi"
-    - "Mumbai"
+    - "Telangana"
+    - "HITEC"
+    - "Secunderabad"
+    - "Gachibowli"
+    - "Madhapur"
   # A "remote" job can still be closed to India ("United States | Remote", "Remote (EU)").
   # 2026-09-26 audit: 92% of Top Startups and 100% of JustRemote matches were US-only.
   # Order of precedence: block_hard > always_allow > block > allow. always_allow lets
   # "US or India" / "Anywhere in the World" through; a bare "Remote" still passes via allow.
   always_allow:
+    - "Hyderabad"
+    - "Telangana"
     - "India"
     - "Worldwide"
     - "Anywhere"
     - "Global"
-    - "Asia"
-    - "APAC"
   block:
     - "United States"
     - "USA"
@@ -210,6 +205,28 @@ max_posting_age_days: 45
 #         - "gpt"
 #         - "llm"
 #         - "claude"
+
+# -- Experience filter (ATS scan + india-scan card YoE) --
+# Uses candidate.years_experience / years_of_experience in config/profile.yml.
+experience_filter:
+  enabled: true
+  stretch_years: 1
+  action: drop
+  # india-scan: only these boards drop on listing-card YoE (experimental: add linkedin, indeed-india, instahyre, wellfound)
+  india_card_drop_boards:
+    - naukri
+    - hirist
+    - peerlist
+    - cutshort
+    - foundit
+    - instahyre
+  # Instahyre: drop inbox rows with no workex after API + optional job-page read (avoids 4–10y leaks when rate-limited).
+  instahyre_require_workex: true
+  # Cutshort profile cards usually show YoE; drop when the card has no parseable band (same as instahyre).
+  cutshort_require_card_yoe: true
+  # Hirist lists posted date on data-testid date_posted_*; drop inbox rows with no parseable date (URL posting= alone is not reliable).
+  hirist_require_posted_at: true
+  # Peerlist: card line "Remote (India) • 4+ years" — drop when YoE is shown and above band; no flag here, so missing YoE is kept.
 
 # -- Title filter --
 # The scanner uses these keywords to decide if a title is relevant.
@@ -352,6 +369,8 @@ title_filter:
   seniority_boost:
     # These prefixes add relevance but are not required
     - "Senior"
+    - "Sr "
+    - "Sr."
     - "Full Stack"
     - "Backend"
     - "AI"
@@ -1061,9 +1080,10 @@ search_queries:
 # company_aliases:
 #   Fin: [Intercom]
 
-# Optional: thousands of employer ATS boards from Levels 65k list (batched discover).
-#   npm run discover:levels-batch -- --limit 200
-#   tracked_companies_extra: seeds/levels-fyi/discovered-tracked-companies.json
+# Levels 65k → batched ATS discover (npm run scan probes +100 employers/run by default).
+#   npm run discover:levels-batch -- --resume --limit 200
+# Hyderabad Levels employers (deep discover); full 65k list: discovered-tracked-companies.json
+tracked_companies_extra: seeds/levels-fyi/discovered-hyderabad-tracked-companies.json
 
 tracked_companies:
 

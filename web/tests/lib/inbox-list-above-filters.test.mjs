@@ -6,19 +6,22 @@ import { test } from "node:test";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
-test("the inbox list sits above LinkedIn and the filters", () => {
+test("inbox filters sit above the list; search can sync from the pipeline header", () => {
   const triage = readFileSync(join(root, "src/components/inbox/inbox-triage.tsx"), "utf8");
   const list = triage.indexOf("<ul");
   const paste = triage.indexOf("<LinkedInPaste");
   const filters = triage.indexOf("<FacetChips");
   const keys = triage.indexOf("j and k move");
   assert.ok(list > 0, "the inbox renders a list");
+  assert.ok(filters > 0, "facet filters render");
+  assert.ok(filters < list, "filters sit above the list for search-first triage");
   assert.ok(paste > list, "LinkedIn sits under the list");
-  assert.ok(filters > list, "the filters sit under the list");
-  assert.ok(keys > filters, "the keyboard hint sits with the filters");
+  assert.ok(keys > list, "the keyboard hint sits under the list");
 
   const pipeline = readFileSync(join(root, "src/components/pipeline-view.tsx"), "utf8");
   assert.doesNotMatch(pipeline, /LinkedInPaste/);
+  assert.match(pipeline, /searchQuery=\{q\}/);
+  assert.match(pipeline, /visibleTab === "INBOX" \? t\("Search inbox"\)/);
 });
 
 test("a filter keeps the batch cap and a way to see more", () => {
@@ -32,6 +35,6 @@ test("a filter keeps the batch cap and a way to see more", () => {
   assert.match(triage, /listTopRef\.current\?\.scrollIntoView/);
   assert.match(triage, /setShowAll\(false\)/);
   // Scroll on chip changes only — not on every locQ/kw keystroke.
-  assert.match(triage, /}, \[within, sources, seniorities\]\);/);
+  assert.match(triage, /}, \[within, channels, sources, seniorities, eligibilityFilter\]\);/);
   assert.doesNotMatch(triage, /}, \[anyFacet, within, sources, seniorities, locQ, kw\]\);/);
 });
