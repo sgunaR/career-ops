@@ -34,6 +34,7 @@ import { isMainModule } from "./lib/is-main-module.mjs";
 import { PAGE_FORMATS, normalizePageFormat, pageFormatForCountry } from "./lib/page-format.mjs";
 import { getCareerOpsRoot } from "./path-resolver.mjs";
 import { buildOutputName, kebab, slugFromReport } from "./lib/output-names.mjs";
+import { joinDatedOutputAbs } from "./lib/output-layout.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
@@ -865,9 +866,12 @@ async function main() {
     payload.output_path = args.out;
   }
 
-  const requestedOut = payload.output_path || join(OUTPUT_ROOT, defaultCoverName(payload, args.report));
+  if (!payload.output_path) {
+    const name = defaultCoverName(payload, args.report);
+    payload.output_path = joinDatedOutputAbs(getCareerOpsRoot(), localDate(), name);
+  }
   try {
-    payload.output_path = safeOutputPath(requestedOut);
+    payload.output_path = safeOutputPath(payload.output_path);
   } catch (err) {
     console.error(err.message);
     process.exit(1);

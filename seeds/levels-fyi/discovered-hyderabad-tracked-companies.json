@@ -1,0 +1,52 @@
+{
+  "builtAt": "2026-12-23T01:32:54.470Z",
+  "source": "seeds/levels-fyi/hyderabad-companies.tsv",
+  "note": "Feed scan via portals.yml tracked_companies_extra. Workday boards need hints and are skipped in batch (includeWorkday: false).",
+  "count": 6,
+  "lastRun": {
+    "probed": 130,
+    "resolved": 6,
+    "unresolved": 124,
+    "blacklisted": 0
+  },
+  "entries": [
+    {
+      "name": "Accenture",
+      "careers_url": "https://accenture.bamboohr.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 4 jobs at probe)"
+    },
+    {
+      "name": "Archer",
+      "careers_url": "https://job-boards.greenhouse.io/archer",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 1 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/archer/jobs"
+    },
+    {
+      "name": "Deliveroo",
+      "careers_url": "https://job-boards.greenhouse.io/deliveroo",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 181 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/deliveroo/jobs"
+    },
+    {
+      "name": "Google",
+      "careers_url": "https://google.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 1 jobs at probe)"
+    },
+    {
+      "name": "Save",
+      "careers_url": "https://save.bamboohr.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 3 jobs at probe)"
+    },
+    {
+      "name": "ServiceNow",
+      "careers_url": "https://careers.smartrecruiters.com/servicenow",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    }
+  ]
+}

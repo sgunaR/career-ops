@@ -9,6 +9,7 @@ import { reportNumberFromCell } from "./cv-selection.mjs";
 import { keysHeldByOtherCompanies, matchesCompanyKeys, matchesTailoredCv, preferFoldedSlug, sortNewestFirst } from "./cv-match.mjs";
 import { styledCvNames } from "./ats-pdf.mjs";
 import { cvUploadName } from "./upload-name.mjs";
+import { walkOutputEntries } from "../../../lib/output-layout.mjs";
 
 /**
  * Locate the tailored CV PDF for an application. When the tracker application
@@ -36,7 +37,7 @@ export async function resolveTailoredCv(company?: string, applicationNumber?: st
   const dir = path.join(root, "output");
   let files: string[];
   try {
-    files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".pdf"));
+    files = walkOutputEntries(dir, { extensions: /\.pdf$/i }).map((e) => e.rel);
   } catch {
     return null;
   }
@@ -61,7 +62,7 @@ export async function resolveTailoredCv(company?: string, applicationNumber?: st
   // each company name.
   const reportNumbers = apps ? reportNumbersForCompany(c, apps) : null;
   const companyEligible = files
-    .filter((f) => matchesCompanyKeys(matchesTailoredCv, f.toLowerCase(), keys, {
+    .filter((f) => matchesCompanyKeys(matchesTailoredCv, path.basename(f).toLowerCase(), keys, {
       otherKeys,
       reportNumbers,
       trackerKnown: apps !== null,

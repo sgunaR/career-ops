@@ -4,6 +4,7 @@ import path from "node:path";
 import { parsePdfManifestRows } from "./apply/cv-selection.mjs";
 import { inlineDisposition } from "./content-disposition.mjs";
 import { presentDocument } from "./document-title.mjs";
+import { walkOutputEntries } from "../../../lib/output-layout.mjs";
 
 export type DocumentKind = "cv" | "cover" | "unknown";
 
@@ -26,15 +27,11 @@ export interface DiscoverOptions {
 export function discoverDocuments(opts: DiscoverOptions): DiscoveredDocument[] {
   const { outputDir, manifestPath, workspaceRoot, isRegularContainedFile } =
     opts;
+  const normOutput = path.resolve(outputDir);
 
-  let entries: string[];
-  try {
-    entries = fs.readdirSync(outputDir);
-  } catch (err: any) {
-    if (err?.code === "ENOENT") {
-      return [];
-    }
-    throw err;
+  function pdfPathUnderOutput(pdfAbs: string, outputRoot: string): boolean {
+    const rel = path.relative(outputRoot, pdfAbs);
+    return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
   }
 
   const manifestRows: {
@@ -52,11 +49,7 @@ export function discoverDocuments(opts: DiscoverOptions): DiscoveredDocument[] {
       for (const row of parsedRows) {
         if (row.pdf) {
           const pdfAbs = path.normalize(path.resolve(workspaceRoot, row.pdf));
-          const normOutput = path.resolve(outputDir);
-
-          // Reject manifest entries that resolve outside the intended output scope
-          // We only discover immediate children of outputDir, so exact dirname match is appropriate.
-          if (path.dirname(pdfAbs) === normOutput) {
+          if (pdfPathUnderOutput(pdfAbs, normOutput)) {
             manifestRows.push({
               pdfAbs,
               reportId: row.reportId,
@@ -75,13 +68,21 @@ export function discoverDocuments(opts: DiscoverOptions): DiscoveredDocument[] {
   }
 
   const results: DiscoveredDocument[] = [];
-  const normOutput = path.resolve(outputDir);
 
+  let walked: { rel: string; abs: string }[];
+  try {
+    walked = walkOutputEntries(normOutput, { extensions: /\.pdf$/i }).map((e) => ({
+      rel: e.rel,
+      abs: e.abs,
+    }));
+  } catch (err: any) {
+    if (err?.code === "ENOENT") {
+      return [];
+    }
+    throw err;
+  }
 
-  for (const filename of entries) {
-    if (!filename.toLowerCase().endsWith(".pdf")) continue;
-
-    const absPath = path.resolve(outputDir, filename);
+  for (const { rel: filename, abs: absPath } of walked) {
 
     // 2. Clarify symlink policy: Reject symlinks outright (internal and external)
     // Rationale: Generated PDFs are canonical outputs written directly by the CLI.

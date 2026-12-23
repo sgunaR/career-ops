@@ -32,6 +32,7 @@ import { untrustedInput } from './lib/untrusted-input.mjs';
 import { installPiiInterceptor } from './lib/pii-interceptor.mjs';
 import { endpointHeaders, buildTokenLimit } from './lib/endpoint-headers.mjs';
 import { redactKey as redactKeyWith } from './lib/redact-key.mjs';
+import { datedOutputRelPath, joinDatedOutputAbs } from './lib/output-layout.mjs';
 
 // Ambient guard over global fetch (idempotent); the explicit gate below is the
 // primary layer.
@@ -463,7 +464,10 @@ try {
   // with the same title. Re-tailoring one report may replace its own artifact.
   const artifactStem = `cv-${candidateName}-${reportFilename.replace(/\.md$/i, '')}`;
   const filename = `${artifactStem}.html`;
-  const htmlPath = join(PATHS.output, filename);
+  const artifactDate = reportFilename.match(/(\d{4}-\d{2}-\d{2})\.md$/i)?.[1]
+    ?? new Date().toISOString().slice(0, 10);
+  const htmlPath = joinDatedOutputAbs(getCareerOpsRoot(), artifactDate, filename);
+  mkdirSync(dirname(htmlPath), { recursive: true });
 
   const lockedKeys = readLockedSections(PATHS.profile, sectionKey);
   const cvMarkdown = readFileSync(PATHS.cv, 'utf-8');
@@ -493,7 +497,9 @@ try {
   const pdfFilename = `${artifactStem}.pdf`;
   const reportNumMatch = reportFilename.match(/^(\d+)-/);
   const reportNum = reportNumMatch ? reportNumMatch[1] : '001';
-  const pdfPaths = [`output/${filename}`, `output/${pdfFilename}`]
+  const htmlRel = datedOutputRelPath(artifactDate, filename);
+  const pdfRel = datedOutputRelPath(artifactDate, pdfFilename);
+  const pdfPaths = [htmlRel, pdfRel]
     .map(path => /^[A-Za-z0-9._@+/-]+$/.test(path) ? path : `'${path.replace(/'/g, "'\\''")}'`)
     .join(' ');
 

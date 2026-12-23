@@ -43,6 +43,8 @@
     "posting-guard": "node posting-guard.mjs",
     "scan:hn": "node scan-hn.mjs",
     "scan": "node scan.mjs",
+    "scan:india": "node local/india-scan/run.mjs --all",
+    "discover:levels-batch": "node batch/levels-fyi-discover-batch.mjs",
     "scan:full": "node scan-ats-full.mjs",
     "scan:seeds": "node scan-ats-full.mjs --seeds yc,a16z",
     "scan:yc": "node scan-ats-full.mjs --seeds yc",

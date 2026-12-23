@@ -1,0 +1,204 @@
+{
+  "builtAt": "2026-12-23T00:59:11.823Z",
+  "locationSlug": "greater-hyderabad-area",
+  "note": "From Levels.fyi MCP search-jobs (software engineer, page 0). Re-run harvest for more pages: batch/levels-fyi-harvest-hyderabad-jobs.mjs",
+  "count": 49,
+  "companies": [
+    {
+      "slug": "amazon",
+      "name": "Amazon"
+    },
+    {
+      "slug": "amgen",
+      "name": "Amgen"
+    },
+    {
+      "slug": "apple",
+      "name": "Apple"
+    },
+    {
+      "slug": "ast-spacemobile",
+      "name": "AST SpaceMobile"
+    },
+    {
+      "slug": "bank-of-america",
+      "name": "Bank of America"
+    },
+    {
+      "slug": "blackbaud",
+      "name": "Blackbaud"
+    },
+    {
+      "slug": "broadcom",
+      "name": "Broadcom"
+    },
+    {
+      "slug": "capgemini",
+      "name": "Capgemini"
+    },
+    {
+      "slug": "cbre",
+      "name": "CBRE"
+    },
+    {
+      "slug": "cornerstone-ondemand",
+      "name": "Cornerstone OnDemand"
+    },
+    {
+      "slug": "cyient",
+      "name": "Cyient"
+    },
+    {
+      "slug": "deliveroo",
+      "name": "Deliveroo"
+    },
+    {
+      "slug": "doordash",
+      "name": "DoorDash"
+    },
+    {
+      "slug": "dtcc",
+      "name": "DTCC"
+    },
+    {
+      "slug": "eli-lilly-and-company",
+      "name": "Eli Lilly and Company"
+    },
+    {
+      "slug": "epam-systems",
+      "name": "EPAM Systems"
+    },
+    {
+      "slug": "factset",
+      "name": "FactSet"
+    },
+    {
+      "slug": "fanatics",
+      "name": "Fanatics"
+    },
+    {
+      "slug": "franklin-templeton",
+      "name": "Franklin Templeton"
+    },
+    {
+      "slug": "ge-vernova",
+      "name": "GE Vernova"
+    },
+    {
+      "slug": "google",
+      "name": "Google"
+    },
+    {
+      "slug": "indium-software",
+      "name": "Indium Software"
+    },
+    {
+      "slug": "keka-technologies",
+      "name": "Keka Technologies"
+    },
+    {
+      "slug": "leadsoc-technologies-pvt-ltd",
+      "name": "LeadSoc Technologies Pvt Ltd"
+    },
+    {
+      "slug": "medtronic",
+      "name": "Medtronic"
+    },
+    {
+      "slug": "micron-technology",
+      "name": "Micron Technology"
+    },
+    {
+      "slug": "microsoft",
+      "name": "Microsoft"
+    },
+    {
+      "slug": "mphasis",
+      "name": "Mphasis"
+    },
+    {
+      "slug": "ncr",
+      "name": "NCR"
+    },
+    {
+      "slug": "netapp",
+      "name": "NetApp"
+    },
+    {
+      "slug": "nvidia",
+      "name": "Nvidia"
+    },
+    {
+      "slug": "oracle",
+      "name": "Oracle"
+    },
+    {
+      "slug": "palo-alto-networks",
+      "name": "Palo Alto Networks"
+    },
+    {
+      "slug": "parexel",
+      "name": "Parexel"
+    },
+    {
+      "slug": "progress",
+      "name": "Progress"
+    },
+    {
+      "slug": "regal-rexnord",
+      "name": "Regal Rexnord"
+    },
+    {
+      "slug": "sandp-global",
+      "name": "S&P Global"
+    },
+    {
+      "slug": "servicenow",
+      "name": "ServiceNow"
+    },
+    {
+      "slug": "tech-mahindra",
+      "name": "Tech Mahindra"
+    },
+    {
+      "slug": "teradata",
+      "name": "Teradata"
+    },
+    {
+      "slug": "thermo-fisher-scientific",
+      "name": "Thermo Fisher Scientific"
+    },
+    {
+      "slug": "thomson-reuters",
+      "name": "Thomson Reuters"
+    },
+    {
+      "slug": "ubs",
+      "name": "UBS"
+    },
+    {
+      "slug": "ust",
+      "name": "UST"
+    },
+    {
+      "slug": "valuemomentum",
+      "name": "ValueMomentum"
+    },
+    {
+      "slug": "vertex",
+      "name": "Vertex"
+    },
+    {
+      "slug": "vmc-soft-technologies",
+      "name": "vmc soft technologies"
+    },
+    {
+      "slug": "wells-fargo",
+      "name": "Wells Fargo"
+    },
+    {
+      "slug": "ws-audiology",
+      "name": "WS Audiology"
+    }
+  ]
+}

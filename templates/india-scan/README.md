@@ -83,7 +83,7 @@ node local/india-scan/run.mjs --boards naukri,hirist,indeed-india --max-pages 2
 node local/india-scan/run.mjs --help
 ```
 
-Writes matching URLs to `data/pipeline.md` and `data/scan-history.tsv` (dashboard) using the same helpers as `scan.mjs`.
+Writes matching URLs to `data/pipeline.md` and `data/scan-history.tsv` (dashboard) using the same helpers as `scan.mjs`. Every sighting is logged: `added` for pipeline matches (and qualified rows that hit `max_new_offers`), plus `skipped_title` / `skipped_location` / `skipped_age` / `skipped_dup` for the rest — same as ATS scan, so you can audit India boards in `data/scan-history.tsv` (`portal` = board id, e.g. `naukri`).
 
 ### Filters (all boards)
 

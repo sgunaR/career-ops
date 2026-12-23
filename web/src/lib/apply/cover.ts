@@ -6,6 +6,7 @@ import { companySlug } from "@/lib/company-slug.mjs";
 import { reportNumberFromCell } from "./cv-selection.mjs";
 import { trackerApplications } from "@/lib/apply/cv";
 import { hasToken, isStandardName, keysHeldByOtherCompanies, matchesCompanyKeys, matchesTailoredCover, preferFoldedSlug, sortNewestFirst, standardKind } from "./cv-match.mjs";
+import { walkOutputEntries } from "../../../lib/output-layout.mjs";
 
 /** The length generate-cover-letter.mjs truncates a role slug to when it builds
  *  a default output filename (`role.slice(0, 30)`). A role longer than this is
@@ -64,30 +65,15 @@ export async function resolveTailoredCover(company?: string, applicationNumber?:
 
   let files: string[];
   try {
-    const listed = fs
-      .readdirSync(dir)
-      .filter((f) => f.toLowerCase().endsWith(".pdf"));
-    // When the row's own Report cell links its report, a standard name is
-    // selected by that report number below, not by company: its company
-    // segment is the report's slug, which can carry the role
-    // (031-acme-engineer-cover-...) and so differ from the tracker company's
-    // slug. A number found only through readReport's numeric fallback is not
-    // proof the report belongs to this row, so those names keep the company
-    // filter.
+    const listed = walkOutputEntries(dir, { extensions: /\.pdf$/i }).map((e) => e.rel);
     const byReport = (name: string) => linkedReport && isStandardName(name);
-    // A legacy slug that another tracker company answers to now is that
-    // company's ("caf" is CAF, not Café), so it is not tried. The folded-slug
-    // preference is applied below, AFTER the role and report filters: preferring
-    // first can keep only a cover the role filter then drops, and resolve
-    // nothing while this row's legacy-named cover is right there.
-    // Same rule as the CV side: an unreadable tracker must not turn a cover that
-    // is on disk into a 404, and it must not drop the cross-company reservation
-    // either — with the company list unknown, a standard name may not use a
-    // legacy slug at all.
     const apps = trackerApplications();
     const otherKeys = keysHeldByOtherCompanies((apps ?? []).map((a) => a.company ?? ""), key.keys[0]);
-    files = listed.filter((f) => byReport(f.toLowerCase())
-      || matchesCompanyKeys(matchesTailoredCover, f.toLowerCase(), key.keys, { otherKeys, trackerKnown: apps !== null }))
+    files = listed.filter((f) => {
+      const base = path.basename(f).toLowerCase();
+      return byReport(base)
+        || matchesCompanyKeys(matchesTailoredCover, base, key.keys, { otherKeys, trackerKnown: apps !== null });
+    })
       // sortNewestFirst drops directories and files that vanish under it, but
       // not a symlink PLACED in output/ that resolves elsewhere: that one stats
       // as a regular file. Same realpath guard /api/cv-pdf applies, here rather
@@ -106,7 +92,7 @@ export async function resolveTailoredCover(company?: string, applicationNumber?:
     // A standard name carries the report number, not a role: select it by the
     // row's mapped report number. Legacy names keep the role-token test.
     files = files.filter((f) => {
-      const lower = f.toLowerCase();
+      const lower = path.basename(f).toLowerCase();
       if (isStandardName(lower)) {
         return reportNumber != null && parseInt(lower, 10) === reportNumber && standardKind(lower, null) === "cover";
       }

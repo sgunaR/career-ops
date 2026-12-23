@@ -11,11 +11,12 @@
 // Seed lives in templates/cv-smallcaps/; bootstrap copies into gitignored local/.
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { cvCompletenessIssues } from '../lib/cv-completeness.mjs';
+import { joinDatedOutputAbs } from '../../lib/output-layout.mjs';
 
 // After bootstrap this file lives in local/; ROOT is the career-ops repo.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,8 +45,9 @@ const run = (cmd, argv, timeout = 600_000) => spawnSync(cmd, argv, { cwd: ROOT, 
 const payload = JSON.parse(readFileSync(resolve(payloadPath), 'utf-8'));
 const candidate = String(payload.name || 'candidate').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const date = new Date().toISOString().slice(0, 10);
-const base = `output/cv-${candidate}-${company}-${date}`;
-const report = { tex: `${base}.tex`, pdf: `${base}.pdf` };
+const texAbs = joinDatedOutputAbs(ROOT, date, `cv-${candidate}-${company}-${date}.tex`);
+const pdfAbs = joinDatedOutputAbs(ROOT, date, `cv-${candidate}-${company}-${date}.pdf`);
+const report = { tex: texAbs, pdf: pdfAbs };
 // cv.md is the source of truth: a payload written before its last edit is stale (missed metrics, old contact details).
 const cvPath = resolve(ROOT, 'cv.md');
 if (existsSync(cvPath) && statSync(cvPath).mtimeMs > statSync(resolve(payloadPath)).mtimeMs) {
@@ -68,6 +70,7 @@ if (existsSync(cvPath)) {
 }
 
 // 1. build
+mkdirSync(dirname(report.tex), { recursive: true });
 let r = run('node', ['local/build-cv-smallcaps.mjs', payloadPath, report.tex]);
 if (r.status !== 0) fail('build', r.stderr.trim());
 

@@ -35,6 +35,7 @@ import {
   loadSeenUrlSet,
   normalizeUrlKey,
   companyRoleKey,
+  recordScanHistory,
   recordScanRun,
   sortByFreshness,
 } from './lib/pipeline.mjs';
@@ -225,6 +226,8 @@ async function main() {
   let scrapeErrors = 0;
   let boardsRun = 0;
   /** @type {ReturnType<normalizeOffer>[]} */
+  const historyBuckets = { title: [], location: [], age: [], dup: [] };
+  /** @type {ReturnType<normalizeOffer>[]} */
   const toAdd = [];
   /** New offers per board, in scrape order: the cap is shared out fairly after every board ran. */
   const perBoard = new Map();
@@ -265,24 +268,29 @@ async function main() {
           const reject = await filterJob(offer, filters);
           if (reject === 'title') {
             filteredTitle++;
+            historyBuckets.title.push(offer);
             continue;
           }
           if (reject === 'location') {
             filteredLocation++;
+            historyBuckets.location.push(offer);
             continue;
           }
           if (reject === 'age') {
             filteredAge++;
+            historyBuckets.age.push(offer);
             continue;
           }
           const key = await normalizeUrlKey(offer.url);
           if (seen.has(key)) {
             duplicates++;
+            historyBuckets.dup.push(offer);
             continue;
           }
           const roleKey = await companyRoleKey(offer);
           if (roleKey && seenRoles.has(roleKey)) {
             crossBoardDupes++;
+            historyBuckets.dup.push(offer);
             continue;
           }
           seen.add(key);
@@ -331,6 +339,26 @@ async function main() {
   }
   if (args.dryRun) console.log('(dry run — pipeline / dashboard not updated)');
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
+
+  const cappedKeys = new Set(
+    await Promise.all(capped.map((o) => normalizeUrlKey(o.url))),
+  );
+  /** Passed filters but not written to pipeline (cap or round-robin). */
+  const deferred = [];
+  for (const q of perBoard.values()) {
+    for (const o of q) {
+      const k = await normalizeUrlKey(o.url);
+      if (!cappedKeys.has(k)) deferred.push(o);
+    }
+  }
+
+  const historyRows = await recordScanHistory(
+  { ...historyBuckets, deferred },
+  { dryRun: args.dryRun },
+  );
+  if (!args.dryRun && historyRows > 0) {
+    console.log(`Scan-history: ${historyRows} new row(s) (filters, dupes, and/or capped-out matches).`);
+  }
 
   await appendOffers(capped, { dryRun: args.dryRun });
   await recordScanRun(

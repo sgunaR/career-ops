@@ -9,6 +9,7 @@ import { dataFolderMissingMessage, unsafeDataRootMessage } from "@/lib/core/data
 import { atomicWrite } from "@/lib/core/safe-write";
 import { resolvePdfIndexPath } from "@/lib/core/pdf-index";
 import { matchesTailoredCv, sortNewestFirst } from "@/lib/apply/cv-match.mjs";
+import { walkOutputEntries } from "../../../lib/output-layout.mjs";
 import { markTrackerReady, spawnGeneratePdf, undeliveredRenderError } from "@/lib/pdf-render.mjs";
 import { escapeHtml, htmlText, parseBlocks, renderBlocks, type BlockTree } from "./html-blocks.mjs";
 import { parseBaseCv } from "./base-cv.mjs";
@@ -81,11 +82,11 @@ async function findTailoredHtml(reportNum: string, slug: string): Promise<string
   if (!slug) return null;
   let files: string[];
   try {
-    files = fs
-      .readdirSync(dir)
+    files = walkOutputEntries(dir, { extensions: /\.html$/i })
+      .map((e) => e.rel)
       .filter((f) => {
         const name = f.toLowerCase();
-        return name.endsWith(".html") && !name.endsWith(`${EDITED_SUFFIX}.html`) && !name.endsWith("-ats.html");
+        return !name.endsWith(`${EDITED_SUFFIX}.html`) && !name.endsWith("-ats.html");
       })
       .filter((f) => matchesTailoredCv(f.toLowerCase(), slug))
       .filter((f) => isRegularContainedFile(path.join(dir, f), dir));

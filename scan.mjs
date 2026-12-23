@@ -92,6 +92,8 @@ import { escapeFormulaCell } from './lib/tsv-formula-escape.mjs';
 import { sectionKind } from './lib/pipeline-sections.mjs';
 import { canonicalJobKey, normalizeUrl, stripTrackingParams, LANGUAGE_PARAMS, languageSubtag, promoteKnownFragmentIdentity, canonicalizeKnownPostingUrl, googleCareersJobId } from './url-key.mjs';
 import { getCareerOpsRoot, getProfilePath, hasProfileOverride, resolvePipelinePath } from './path-resolver.mjs';
+import { loadTrackedCompaniesExtra } from './lib/load-tracked-extra.mjs';
+import { dedupeAgainstPortals } from './discover-ats.mjs';
 import { checkLivenessViaApi } from './liveness-api.mjs';
 import { isUnreadableVerdict } from './liveness-core.mjs';
 import { robotsAllows } from './robots-check.mjs';
@@ -5748,7 +5750,18 @@ async function main() {
     return;
   }
 
-  const companies = Array.isArray(config.tracked_companies) ? config.tracked_companies : [];
+  let companies = Array.isArray(config.tracked_companies) ? config.tracked_companies : [];
+  const extraTracked = loadTrackedCompaniesExtra(config, { dataRoot: DATA_ROOT, codeRoot: CODE_ROOT });
+  if (extraTracked.length) {
+    const { fresh, duplicates } = dedupeAgainstPortals(extraTracked, companies);
+    companies = companies.concat(fresh);
+    if (fresh.length || duplicates.length) {
+      console.log(
+        `tracked_companies_extra: +${fresh.length} board(s)`
+        + (duplicates.length ? ` (${duplicates.length} duplicate(s) skipped)` : ''),
+      );
+    }
+  }
   const boards = Array.isArray(config.job_boards) ? config.job_boards : [];
   const titleFilter = buildTitleFilter(config.title_filter);
   // One request budget per host family that shares an upstream rate limit

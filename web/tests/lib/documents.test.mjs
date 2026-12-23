@@ -56,21 +56,10 @@ test("Missing output directory returns empty array when ENOENT", () => {
 
 test("Output directory read error propagates unexpected filesystem errors like EACCES", () => {
   const { root, manifestPath, isRegularContainedFile, cleanup } = setupTestEnv();
-  const origReaddirSync = fs.readdirSync;
+  const outputDir = path.join(root, "unreadable-output");
+  fs.mkdirSync(outputDir, { recursive: true });
   try {
-    const outputDir = path.join(root, "unreadable-output");
-    fs.mkdirSync(outputDir, { recursive: true });
-
-    // Simulate an unexpected EACCES error on readdirSync
-    fs.readdirSync = (dir, opts) => {
-      if (dir === outputDir) {
-        const err = new Error("Permission denied");
-        err.code = "EACCES";
-        throw err;
-      }
-      return origReaddirSync(dir, opts);
-    };
-
+    fs.chmodSync(outputDir, 0o000);
     assert.throws(
       () => {
         discoverDocuments({
@@ -80,12 +69,14 @@ test("Output directory read error propagates unexpected filesystem errors like E
           isRegularContainedFile,
         });
       },
-      (err) => {
-        return err.code === "EACCES";
-      },
+      (err) => err.code === "EACCES",
     );
   } finally {
-    fs.readdirSync = origReaddirSync;
+    try {
+      fs.chmodSync(outputDir, 0o700);
+    } catch {
+      /* directory may already be gone */
+    }
     cleanup();
   }
 });

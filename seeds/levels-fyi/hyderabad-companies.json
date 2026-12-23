@@ -1,0 +1,924 @@
+{
+  "builtAt": "2026-12-23T00:59:23.891Z",
+  "count": 130,
+  "note": "Employers tied to Hyderabad via Levels directory token, Levels job search harvest, and/or local scan-history. Not every row has a verified office — confirm on the employer careers site.",
+  "companies": [
+    {
+      "slug": "a-blocks-nexus",
+      "name": "A Blocks Nexus",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "abilytics",
+      "name": "Abilytics",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "accenture",
+      "name": "Accenture",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "adroitent",
+      "name": "ADROITENT",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "advaitha-information-technology-services-private-l",
+      "name": "Advaitha Information Technology Services Private L",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "agivant-technologies",
+      "name": "Agivant Technologies",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "algoleap",
+      "name": "algoleap",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "amazon",
+      "name": "Amazon",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "amgen",
+      "name": "Amgen",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "apple",
+      "name": "Apple",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "archer",
+      "name": "Archer",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "arohak-technologies",
+      "name": "Arohak Technologies",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "artivo-surfaces",
+      "name": "Artivo Surfaces",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "ast-spacemobile",
+      "name": "AST SpaceMobile",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "avani-technology-solutions",
+      "name": "Avani Technology Solutions",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "aventra-ai",
+      "name": "Aventra Ai",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "bank-of-america",
+      "name": "Bank of America",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "birlasoft",
+      "name": "Birlasoft",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "blackbaud",
+      "name": "Blackbaud",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "broadcom",
+      "name": "Broadcom",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "candescent-(digital-first-holdings-llc)",
+      "name": "Candescent (Digital First Holdings LLC)",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "capgemini",
+      "name": "Capgemini",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area",
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "cbre",
+      "name": "CBRE",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "centific",
+      "name": "Centific",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "cgi",
+      "name": "CGI",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "client-of-kaizen",
+      "name": "client of Kaizen",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "cognizant-softvision",
+      "name": "Cognizant Softvision",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "cornerstone-ondemand",
+      "name": "Cornerstone OnDemand",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "credx",
+      "name": "CredX",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "cutshort-lightning",
+      "name": "Cutshort Lightning",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "cyient",
+      "name": "Cyient",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "d.-e.-shaw-india-private-limited",
+      "name": "d. e. shaw india private limited",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "datalunix",
+      "name": "DataLunix",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "deliveroo",
+      "name": "Deliveroo",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "doordash",
+      "name": "DoorDash",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "dr-reddy's-foundation",
+      "name": "Dr Reddy's Foundation",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "dtcc",
+      "name": "DTCC",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "eclerx",
+      "name": "eClerx",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "eli-lilly",
+      "name": "Eli Lilly",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "eli-lilly-and-company",
+      "name": "Eli Lilly and Company",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "epam-systems",
+      "name": "EPAM Systems",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area",
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "factset",
+      "name": "FactSet",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area",
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "fanatics",
+      "name": "Fanatics",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "franklin-templeton",
+      "name": "Franklin Templeton",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "galvin-global-solutions",
+      "name": "Galvin Global Solutions",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "gc-technologies-pvt-ltd",
+      "name": "GC Technologies Pvt Ltd",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "ge-vernova",
+      "name": "GE Vernova",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "genpact",
+      "name": "Genpact",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "gmr-hyderabad-international-airport",
+      "name": "Gmr Hyderabad International Airport",
+      "sources": [
+        "levels-directory:hyderabad-token"
+      ]
+    },
+    {
+      "slug": "google",
+      "name": "Google",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area",
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "hca-healthcare-uk",
+      "name": "HCA Healthcare Uk",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "hcltech",
+      "name": "HCLTech",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "hirist",
+      "name": "hirist",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "hyderabad-metro-rail",
+      "name": "Hyderabad Metro Rail",
+      "sources": [
+        "levels-directory:hyderabad-token"
+      ]
+    },
+    {
+      "slug": "ibm",
+      "name": "IBM",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "iiit-hyderabad",
+      "name": "Iiit Hyderabad",
+      "sources": [
+        "levels-directory:hyderabad-token"
+      ]
+    },
+    {
+      "slug": "iitjobs-inc",
+      "name": "IITJOBS INC",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "iitjobs-inc.",
+      "name": "Iitjobs Inc.",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "improving",
+      "name": "Improving",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "indian-institute-of-technology-hyderabad",
+      "name": "Indian Institute Of Technology Hyderabad",
+      "sources": [
+        "levels-directory:hyderabad-token"
+      ]
+    },
+    {
+      "slug": "indium-software",
+      "name": "Indium Software",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "infosys",
+      "name": "Infosys",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "insight-global-technologies",
+      "name": "Insight Global Technologies",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "intraedge",
+      "name": "IntraEdge",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "it-company",
+      "name": "IT Company",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "jade-global",
+      "name": "Jade Global",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "jpmorgan-&-co",
+      "name": "Jpmorgan & Co",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "jpmorganchase",
+      "name": "JPMorganChase",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "kaizen-sra-technologies",
+      "name": "Kaizen SRA Technologies",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "keka-technologies",
+      "name": "Keka Technologies",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "kiash-solution",
+      "name": "Kiash Solution",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "knowledgesprint-technologies",
+      "name": "Knowledgesprint Technologies",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "leadsoc-technologies-pvt-ltd",
+      "name": "LeadSoc Technologies Pvt Ltd",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "lpl-financial-global-capability-center",
+      "name": "LPL Financial Global Capability Center",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "ltimindtree-(ltm)",
+      "name": "LTIMindtree (LTM)",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "medtronic",
+      "name": "Medtronic",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "micron-technology",
+      "name": "Micron Technology",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "microsoft",
+      "name": "Microsoft",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area",
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "mnc-group",
+      "name": "MNC Group",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "modmed-technologies-india-private-limited",
+      "name": "ModMed Technologies India Private Limited",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "mouri-tech",
+      "name": "Mouri Tech",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "mphasis",
+      "name": "Mphasis",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "msd",
+      "name": "MSD",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "nam-info",
+      "name": "NAM Info",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "ncr",
+      "name": "NCR",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "net-connect",
+      "name": "Net Connect",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "netapp",
+      "name": "NetApp",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "nextpower",
+      "name": "Nextpower",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "nsl-textiles-hyderabad",
+      "name": "Nsl Textiles Hyderabad",
+      "sources": [
+        "levels-directory:hyderabad-token"
+      ]
+    },
+    {
+      "slug": "nvidia",
+      "name": "Nvidia",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "onzestt-services",
+      "name": "Onzestt Services",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "optiva",
+      "name": "Optiva",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "oracle",
+      "name": "Oracle",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "palo-alto-networks",
+      "name": "Palo Alto Networks",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "parexel",
+      "name": "Parexel",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "pdi-technologies",
+      "name": "PDI Technologies",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "peoplelc",
+      "name": "PeopleLC",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "persistent-systems",
+      "name": "Persistent Systems",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "progress",
+      "name": "Progress",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "qentelli",
+      "name": "Qentelli",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "regal-rexnord",
+      "name": "Regal Rexnord",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "renan-partners-pvt-ltd",
+      "name": "Renan Partners Pvt Ltd",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "sandp-global",
+      "name": "S&P Global",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "save",
+      "name": "Save",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "sbase-technologies",
+      "name": "Sbase Technologies",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "servcrust",
+      "name": "ServCrust",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "servicenow",
+      "name": "ServiceNow",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area",
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "suzva.com",
+      "name": "suzva.com",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "syntrex-technology",
+      "name": "Syntrex Technology",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "tech-mahindra",
+      "name": "Tech Mahindra",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "techie-horizon",
+      "name": "Techie Horizon",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "tekskills",
+      "name": "Tekskills",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "teradata",
+      "name": "Teradata",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "tezo",
+      "name": "Tezo",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "thermo-fisher-scientific",
+      "name": "Thermo Fisher Scientific",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "thomson-reuters",
+      "name": "Thomson Reuters",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "ubs",
+      "name": "UBS",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area",
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "ust",
+      "name": "UST",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "valuemomentum",
+      "name": "ValueMomentum",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "vanguard",
+      "name": "Vanguard",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "vertex",
+      "name": "Vertex",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "vertis-digital",
+      "name": "Vertis Digital",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "vmc-soft-technologies",
+      "name": "vmc soft technologies",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "vsp-ai-&-robotics",
+      "name": "VSP AI & Robotics",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "waferwire-cloud-technologies",
+      "name": "WaferWire Cloud Technologies",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "wells-fargo",
+      "name": "Wells Fargo",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "wipro",
+      "name": "Wipro",
+      "sources": [
+        "scan-history:hyderabad"
+      ]
+    },
+    {
+      "slug": "wipro-limited",
+      "name": "Wipro Limited",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    },
+    {
+      "slug": "ws-audiology",
+      "name": "WS Audiology",
+      "sources": [
+        "levels-jobs:greater-hyderabad-area"
+      ]
+    },
+    {
+      "slug": "zettamine-labs",
+      "name": "Zettamine Labs",
+      "sources": [
+        "scan-history:hyderabad-unmapped"
+      ]
+    }
+  ]
+}

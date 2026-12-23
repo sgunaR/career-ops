@@ -43,7 +43,7 @@ test("resolvePdfPaths: happy path builds html + finalPdf from report + profile",
     assert.equal(result.ok, true);
     assert.equal(result.paths.reportNum, "018");
     assert.equal(result.paths.html, join(root, ".career-ops-web", "pdf-tmp", "cv-web-018.html"));
-    assert.equal(result.paths.finalPdf, join(root, "output", "cv-jane-smith-018-acme-2026-07-26.pdf"));
+    assert.equal(result.paths.finalPdf, join(root, "output", "2026", "07", "26", "cv-jane-smith-018-acme-2026-07-26.pdf"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -60,7 +60,7 @@ test("resolvePdfPaths: two reports at one company on the same day keep separate 
     assert.notEqual(first.paths.html, second.paths.html);
     assert.notEqual(first.paths.finalPdf, second.paths.finalPdf);
 
-    mkdirSync(join(root, "output"));
+    mkdirSync(join(first.paths.finalPdf, ".."), { recursive: true });
     writeFileSync(first.paths.finalPdf, "CV tailored for the first role");
     writeFileSync(second.paths.finalPdf, "CV tailored for the second role");
     assert.equal(readFileSync(first.paths.finalPdf, "utf8"), "CV tailored for the first role");
@@ -100,7 +100,7 @@ test("resolvePdfPaths: a tracker selector uses its linked report number for path
     assert.equal(result.ok, true);
     assert.equal(result.paths.reportNum, "018");
     assert.equal(result.paths.html, join(root, ".career-ops-web", "pdf-tmp", "cv-web-018.html"));
-    assert.equal(result.paths.finalPdf, join(root, "output", "cv-jane-smith-018-acme-2026-07-26.pdf"));
+    assert.equal(result.paths.finalPdf, join(root, "output", "2026", "07", "26", "cv-jane-smith-018-acme-2026-07-26.pdf"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -153,7 +153,10 @@ test("resolvePdfPaths: missing profile.yml falls back to the default candidate s
     // Then it still succeeds, using the "candidate" fallback slug
     assert.equal(result.ok, true);
     assert.equal(result.paths.reportNum, "005");
-    assert.equal(result.paths.finalPdf, join(root, "output", "cv-candidate-005-globex-2026-07-26.pdf"));
+    assert.equal(
+      result.paths.finalPdf,
+      join(root, "output", "2026", "07", "26", "cv-candidate-005-globex-2026-07-26.pdf"),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -169,7 +172,10 @@ test("resolvePdfPaths: malformed profile.yml falls back to the default candidate
 
     // Then it still succeeds, using the "candidate" fallback slug rather than throwing
     assert.equal(result.ok, true);
-    assert.equal(result.paths.finalPdf, join(root, "output", "cv-candidate-005-globex-2026-07-26.pdf"));
+    assert.equal(
+      result.paths.finalPdf,
+      join(root, "output", "2026", "07", "26", "cv-candidate-005-globex-2026-07-26.pdf"),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -185,7 +191,7 @@ test("resolvePdfPaths: report filename that doesn't match the expected pattern f
 
     // Then it still succeeds, using the "company" fallback slug
     assert.equal(result.ok, true);
-    assert.equal(result.paths.finalPdf, join(root, "output", "cv-jane-smith-007-company-2026-07-26.pdf"));
+    assert.equal(result.paths.finalPdf, join(root, "output", "2026", "07", "26", "cv-jane-smith-007-company-2026-07-26.pdf"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -201,7 +207,10 @@ test("resolvePdfPaths: profile.yml present but candidate.full_name empty falls b
 
     // Then it still succeeds, using the "candidate" fallback slug
     assert.equal(result.ok, true);
-    assert.equal(result.paths.finalPdf, join(root, "output", "cv-candidate-005-globex-2026-07-26.pdf"));
+    assert.equal(
+      result.paths.finalPdf,
+      join(root, "output", "2026", "07", "26", "cv-candidate-005-globex-2026-07-26.pdf"),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

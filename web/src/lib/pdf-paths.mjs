@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadYaml } from "./core/yaml-document.mjs";
 import { getProfilePath } from "./core/profile-path.mjs";
+import { joinDatedOutputAbs } from "../../../lib/output-layout.mjs";
 
 /**
  * Lowercase, non-alphanumeric runs -> single hyphen, trimmed.
@@ -93,7 +94,7 @@ export function resolvePdfPaths(input, today, root, findReportFile) {
       reportNum,
       reportFile: path.relative(root, reportFile).split(path.sep).join("/"),
       html: path.join(scratchDir, `cv-web-${reportNum}.html`),
-      finalPdf: path.join(root, "output", `cv-${candidateSlug}-${reportNum}-${companySlug}-${today}.pdf`),
+      finalPdf: joinDatedOutputAbs(root, today, `cv-${candidateSlug}-${reportNum}-${companySlug}-${today}.pdf`),
     },
   };
 }

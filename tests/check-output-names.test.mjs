@@ -86,6 +86,16 @@ test('flags slug mismatch, unknown report and unparseable names', () => {
   });
 });
 
+test('output/YYYY/MM/DD/ date nests are allowed', () => {
+  withTree([], (out, rep) => {
+    mkdirSync(join(out, '2026', '11', '07'), { recursive: true });
+    writeFileSync(join(out, '2026', '11', '07', '024-zep-cv-david-gitman-2026-11-07.pdf'), 'x');
+    const r = checkOutputNames(out, rep);
+    assert.equal(r.checked, 1);
+    assert.deepEqual(r.findings, []);
+  });
+});
+
 test('output/diagnostics/ is allowed; any other subdirectory is reported', () => {
   withTree([], (out, rep) => {
     mkdirSync(join(out, 'diagnostics'));

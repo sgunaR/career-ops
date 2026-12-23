@@ -1,0 +1,20 @@
+{
+  "builtAt": "2026-12-23T01:20:38.679Z",
+  "source": "seeds/levels-fyi/companies-full.tsv",
+  "note": "Feed scan via portals.yml tracked_companies_extra. Workday boards need hints and are skipped in batch (includeWorkday: false).",
+  "count": 2,
+  "entries": [
+    {
+      "name": "1 800 Flowerscom",
+      "careers_url": "https://apply.workable.com/1-800-flowerscom",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (workable; 2 jobs at probe)"
+    },
+    {
+      "name": "1 Priority Environmental Services",
+      "careers_url": "https://apply.workable.com/1-priority-environmental-services",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (workable; 2 jobs at probe)"
+    }
+  ]
+}

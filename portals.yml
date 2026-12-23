@@ -1061,10 +1061,13 @@ search_queries:
 # company_aliases:
 #   Fin: [Intercom]
 
+# Optional: thousands of employer ATS boards from Levels 65k list (batched discover).
+#   npm run discover:levels-batch -- --limit 200
+#   tracked_companies_extra: seeds/levels-fyi/discovered-tracked-companies.json
+
 tracked_companies:
 
-  # Remote / remote-first aggregators only (+ SAP careers).
-  # Do NOT add random company ATS boards unless the user asks.
+  # Remote aggregators + Levels.fyi India employer boards (see discover block near EY).
 
   - name: Himalayas
     careers_url: https://himalayas.app/jobs
@@ -1247,6 +1250,93 @@ tracked_companies:
     api: https://careers.ey.com/ey
     notes: "EY SuccessFactors RMK (brand path /ey/). Off in npm run scan 2026-09-26: its tile pages take ~10 s and the default 10 s HTTP limit aborts them. Scan with: node local/scan-career.mjs --company EY (30 s limit; 50 jobs in 10 s)."
     enabled: false
+
+  # ── Levels.fyi India comp leaders (discover-ats, Dec 2026) ─────────────
+  # Source list: data/employer-lists/companies-levels-india.yml. India roles filtered via location_filter.
+  - name: Nvidia
+    careers_url: https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite
+    provider: workday
+    enabled: true
+
+  - name: Salesforce
+    careers_url: https://salesforce.wd12.myworkdayjobs.com/External_Career_Site
+    provider: workday
+    enabled: true
+
+  - name: PayPal
+    careers_url: https://paypal.wd1.myworkdayjobs.com/jobs
+    provider: workday
+    enabled: true
+
+  - name: Target
+    careers_url: https://target.wd5.myworkdayjobs.com/targetcareers
+    provider: workday
+    enabled: true
+
+  - name: Visa
+    careers_url: https://visa.wd5.myworkdayjobs.com/Visa
+    provider: workday
+    enabled: true
+
+  - name: Airbnb
+    careers_url: https://job-boards.greenhouse.io/airbnb
+    api: https://boards-api.greenhouse.io/v1/boards/airbnb/jobs
+    enabled: true
+
+  - name: Rippling
+    careers_url: https://ats.rippling.com/rippling/jobs
+    enabled: true
+
+  - name: Stripe
+    careers_url: https://job-boards.greenhouse.io/stripe
+    api: https://boards-api.greenhouse.io/v1/boards/stripe/jobs
+    enabled: true
+
+  - name: LinkedIn
+    careers_url: https://jobs.lever.co/linkedin
+    enabled: true
+
+  - name: Twilio
+    careers_url: https://job-boards.greenhouse.io/twilio
+    api: https://boards-api.greenhouse.io/v1/boards/twilio/jobs
+    enabled: true
+
+  - name: Rubrik
+    careers_url: https://job-boards.greenhouse.io/rubrik
+    api: https://boards-api.greenhouse.io/v1/boards/rubrik/jobs
+    enabled: true
+
+  - name: Roku
+    careers_url: https://job-boards.greenhouse.io/roku
+    api: https://boards-api.greenhouse.io/v1/boards/roku/jobs
+    enabled: true
+
+  - name: Meesho
+    careers_url: https://jobs.lever.co/meesho
+    enabled: true
+
+  - name: Amazon India
+    provider: amazon
+    amazon:
+      loc_query: India
+      normalized_country_code: [IND]
+    max_pages: 10
+    enabled: true
+    notes: "Levels.fyi India top payer; amazon.jobs facet IND + location_filter for metros."
+
+  - name: Google India
+    provider: google
+    google:
+      location: India
+      queries:
+        - "software engineer"
+        - "full stack"
+        - "machine learning"
+        - "site reliability"
+        - "platform engineer"
+    max_pages: 5
+    enabled: true
+    notes: "Levels.fyi India SWE/PM leader; global careers search scoped to India."
 
 # ── Job Boards ────────────────────────────────────────────────────────
 # Extra multi-employer APIs (SolidJobs, JustJoin, etc.). Kept empty/disabled —

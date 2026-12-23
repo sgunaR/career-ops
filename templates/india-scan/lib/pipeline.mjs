@@ -77,7 +77,32 @@ export async function appendOffers(offers, { dryRun = false } = {}) {
     return;
   }
   await scan.appendToPipeline(offers);
-  scan.appendToScanHistory(offers, date, 'added');
+  await scan.appendToScanHistory(offers, date, 'added');
+}
+
+/**
+ * Record india-scan sightings in data/scan-history.tsv (same statuses as scan.mjs).
+ * Filtered and duplicate rows are visibility-only (`skipped_*`); they do not block rescans.
+ *
+ * @param {{ title?: object[], location?: object[], age?: object[], dup?: object[], deferred?: object[] }} buckets
+ */
+export async function recordScanHistory(buckets, { dryRun = false } = {}) {
+  if (dryRun) return 0;
+  const scan = await getScan();
+  const date = new Date().toISOString().slice(0, 10);
+  let rows = 0;
+  const parts = [
+    [buckets.title, 'skipped_title'],
+    [buckets.location, 'skipped_location'],
+    [buckets.age, 'skipped_age'],
+    [buckets.dup, 'skipped_dup'],
+    [buckets.deferred, 'added'],
+  ];
+  for (const [offers, status] of parts) {
+    if (!offers?.length) continue;
+    rows += await scan.appendUnrecordedToScanHistory(offers, date, status);
+  }
+  return rows;
 }
 
 /**

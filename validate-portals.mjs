@@ -221,6 +221,7 @@ export const PORTAL_TOP_LEVEL_KEYS = [
   'title_filter_overrides',
   'search_queries',
   'tracked_companies',
+  'tracked_companies_extra',
   'job_boards',
   'scan_history',
   'preferred_languages',

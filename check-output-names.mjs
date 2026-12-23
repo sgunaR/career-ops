@@ -16,8 +16,8 @@
  *   slug-mismatch  the company slug is neither equal to the report filename's slug
  *                  nor a hyphen-delimited leading part of it (or the reverse): the
  *                  report number is the key, so the role may be left out of the name
- *   unexpected-subdir  a subdirectory of output/ other than `diagnostics/`
- *                  (report only: nothing is renamed, moved or deleted)
+ *   unexpected-subdir  a subdirectory of output/ other than `diagnostics/` or
+ *                  date nests `YYYY/MM/DD/` (report only: nothing is renamed)
  *
  * Usage:
  *   node check-output-names.mjs [--json] [--summary]
@@ -30,6 +30,7 @@ import { join } from 'node:path';
 import { isMainModule } from './lib/is-main-module.mjs';
 import { validateFlags } from './lib/cli-flags.mjs';
 import { parseOutputName, reportSlugs as reportSlugsFor } from './lib/output-names.mjs';
+import { shouldRecurseOutputSubdir } from './lib/output-layout.mjs';
 
 // Agent working files that are not deliverables live in this one subdirectory.
 const ALLOWED_SUBDIR = 'diagnostics';
@@ -88,67 +89,76 @@ export function companyMatches(outputCompany, reportSlug) {
  * @param {string} reportsDir Absolute path to `reports/`.
  * @returns {{checked: number, findings: {file: string, code: string, message: string}[]}}
  */
-export function checkOutputNames(outputDir, reportsDir) {
-  const findings = [];
-  if (!existsSync(outputDir)) return { checked: 0, findings };
-  let checked = 0;
-  for (const entry of readdirSync(outputDir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    const file = entry.name;
+function auditArtifactFile(findings, reportsDir, state, relPath, basename) {
+  const file = relPath;
+  if (!relPath.includes('/') && EXEMPT_NAME.test(basename)) return;
+  if (!relPath.includes('/') && basename.startsWith('github-evidence')) {
+    findings.push({
+      file,
+      code: 'not-standard',
+      message: 'looks like a github-evidence scan output but is not exactly github-evidence-{YYYY-MM-DD}.json|md',
+    });
+    return;
+  }
+  if (!ARTIFACT_EXT.test(basename) || !CLAIMS_STANDARD.test(basename)) return;
+  if (OVERFLOW_DRAFT.test(basename)) return;
+  state.checked++;
+  const num = /^(\d{3,})-/.exec(basename)?.[1];
+  const reportSlugs = num ? reportSlugsFor(num, reportsDir) : [];
+  const reportSlug = reportSlugs.length === 1 ? reportSlugs[0] : null;
+  const parsed = parseAgainstReport(basename.replace(ATS_PDF, '.pdf'), reportSlug);
+  if (!parsed) {
+    findings.push({
+      file,
+      code: 'not-standard',
+      message: 'leads with a report number and a date but is not {NNN}-{company}-{kind}-{candidate}-{YYYY-MM-DD}[-ats|-canva]',
+    });
+    return;
+  }
+  const slug = reportSlug;
+  if (reportSlugs.length > 1) {
+    findings.push({
+      file,
+      code: 'ambiguous-report',
+      message: `${reportSlugs.length} reports carry number ${parsed.report} in reports/ (${reportSlugs.join(', ')}), so the company in this file's name cannot be checked`,
+    });
+  } else if (slug === null) {
+    findings.push({ file, code: 'unknown-report', message: `no report numbered ${parsed.report} in reports/` });
+  } else if (!companyMatches(parsed.company, slug)) {
+    findings.push({
+      file,
+      code: 'slug-mismatch',
+      message: `company slug "${parsed.company}" does not match the report's "${slug}"`,
+    });
+  }
+}
+
+function walkOutputForAudit(outputDir, reportsDir, findings, state, currentAbs, relFromOutput) {
+  for (const entry of readdirSync(currentAbs, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const rel = relFromOutput ? `${relFromOutput}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
-      if (file !== ALLOWED_SUBDIR) {
+      if (!relFromOutput && entry.name === ALLOWED_SUBDIR) continue;
+      if (shouldRecurseOutputSubdir(rel)) {
+        walkOutputForAudit(outputDir, reportsDir, findings, state, join(currentAbs, entry.name), rel);
+      } else {
         findings.push({
-          file,
+          file: rel,
           code: 'unexpected-subdir',
-          message: `output/ holds deliverables plus one "${ALLOWED_SUBDIR}/" subdirectory; "${file}/" is neither`,
+          message: `output/ holds deliverables, "${ALLOWED_SUBDIR}/", and date folders YYYY/MM/DD; "${rel}/" is none of those`,
         });
       }
       continue;
     }
-    if (EXEMPT_NAME.test(file)) continue;
-    if (file.startsWith('github-evidence')) {
-      findings.push({
-        file,
-        code: 'not-standard',
-        message: 'looks like a github-evidence scan output but is not exactly github-evidence-{YYYY-MM-DD}.json|md',
-      });
-      continue;
-    }
-    if (!ARTIFACT_EXT.test(file) || !CLAIMS_STANDARD.test(file)) continue;
-    if (OVERFLOW_DRAFT.test(file)) continue;
-    checked++;
-    const num = /^(\d{3,})-/.exec(file)?.[1];
-    // A shared number is not a missing one: two reports carrying 042 leave the
-    // company in this file's name unverifiable, and saying "no report numbered
-    // 042" sent the reader looking for a file that is right there.
-    const reportSlugs = num ? reportSlugsFor(num, reportsDir) : [];
-    const reportSlug = reportSlugs.length === 1 ? reportSlugs[0] : null;
-    const parsed = parseAgainstReport(file.replace(ATS_PDF, '.pdf'), reportSlug);
-    if (!parsed) {
-      findings.push({
-        file,
-        code: 'not-standard',
-        message: 'leads with a report number and a date but is not {NNN}-{company}-{kind}-{candidate}-{YYYY-MM-DD}[-ats|-canva]',
-      });
-      continue;
-    }
-    const slug = reportSlug;
-    if (reportSlugs.length > 1) {
-      findings.push({
-        file,
-        code: 'ambiguous-report',
-        message: `${reportSlugs.length} reports carry number ${parsed.report} in reports/ (${reportSlugs.join(', ')}), so the company in this file's name cannot be checked`,
-      });
-    } else if (slug === null) {
-      findings.push({ file, code: 'unknown-report', message: `no report numbered ${parsed.report} in reports/` });
-    } else if (!companyMatches(parsed.company, slug)) {
-      findings.push({
-        file,
-        code: 'slug-mismatch',
-        message: `company slug "${parsed.company}" does not match the report's "${slug}"`,
-      });
-    }
+    auditArtifactFile(findings, reportsDir, state, rel, entry.name);
   }
-  return { checked, findings };
+}
+
+export function checkOutputNames(outputDir, reportsDir) {
+  const findings = [];
+  if (!existsSync(outputDir)) return { checked: 0, findings };
+  const state = { checked: 0 };
+  walkOutputForAudit(outputDir, reportsDir, findings, state, outputDir, '');
+  return { checked: state.checked, findings };
 }
 
 function selfTest() {
@@ -195,6 +205,11 @@ function selfTest() {
     const codes = Object.fromEntries(findings.map((f) => [f.file, f.code]));
     expect(checked === 14, `checked=${checked}`);
     expect(findings.length === 8, `findings=${findings.length}`);
+    mkdirSync(join(dir, 'output', '2026', '11', '07'), { recursive: true });
+    writeFileSync(join(dir, 'output', '2026', '11', '07', '024-zep-cv-david-gitman-2026-11-07.pdf'), 'x');
+    const nested = checkOutputNames(join(dir, 'output'), join(dir, 'reports'));
+    expect(nested.findings.filter((f) => f.code === 'unexpected-subdir').length === 1, 'unexpected-subdir top-level only');
+    expect(nested.checked >= 15, 'nested standard file counted');
     expect(codes['scratch'] === 'unexpected-subdir', 'unexpected-subdir');
     expect(!('diagnostics' in codes), 'diagnostics allowed');
     expect(codes['024-acme-cv-david-gitman-2026-11-07.pdf'] === 'slug-mismatch', 'slug-mismatch');
