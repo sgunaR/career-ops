@@ -67,6 +67,10 @@ batch/*
 !batch/batch-runner.sh
 !batch/company-scope.mjs
 !batch/jd-rescue.mjs
+# sguna fork: Levels discover + npm run scan orchestrator (see package.json)
+!batch/levels-*.mjs
+!batch/audit-discovered-boards.mjs
+!batch/probe-india-yoe.mjs
 # No trailing slash, so git descends into the two keeper directories. A slashed
 # pattern matches only a real directory and would miss a symlink.
 !batch/logs

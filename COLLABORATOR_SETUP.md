@@ -321,7 +321,8 @@ npm run verify:india          # if script exists after bootstrap
 node local/india-scan/run.mjs --board naukri --max-pages 1
 
 # Remote / ATS boards (Hyderabad extra boards + portals.yml)
-npm run scan
+npm run scan              # needs batch/levels-ats-scan.mjs on branch (not gitignored)
+npm run scan:core           # scan.mjs only, no Levels discover step
 npm run scan -- --skip-discover    # scan only, no new ATS probes
 
 # Re-probe Hyderabad ATS URLs only
