@@ -5,7 +5,7 @@
  *
  *   node templates/india-scan/bootstrap.mjs
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,6 +32,14 @@ function copyDir(src, dst) {
 }
 
 copyDir(TEMPLATE_DIR, DEST);
+
+const cutshortExample = join(TEMPLATE_DIR, 'cutshort-profile-filter.example.json');
+const cutshortDest = join(DEST, 'cutshort-profile-filter.json');
+if (!existsSync(cutshortDest) && existsSync(cutshortExample)) {
+  copyFileSync(cutshortExample, cutshortDest);
+  console.log(`Created ${cutshortDest} from cutshort-profile-filter.example.json`);
+}
+
 console.log(`\nIndia scan ready at: ${DEST}`);
 console.log('Next:');
 console.log('  node local/india-scan/run.mjs --health');

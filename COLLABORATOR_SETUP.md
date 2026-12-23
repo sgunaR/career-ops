@@ -229,7 +229,7 @@ Shareable seeds live in `templates/cv-smallcaps/` (CV PDFs) and `templates/india
 
 ```bash
 node templates/cv-smallcaps/bootstrap.mjs   # smallcaps LaTeX CV toolkit → local/
-node templates/india-scan/bootstrap.mjs     # India board scanners → local/india-scan/
+node templates/india-scan/bootstrap.mjs     # India board scanners → local/india-scan/ (+ cutshort-profile-filter.json if missing)
 ```
 
 **CV path:** after the smallcaps bootstrap you get `local/make-cv.mjs`, `local/cv-template.smallcaps.tex`, etc. Hard max **2 pages**. Needs `tectonic` on PATH and `pip install pymupdf`.
@@ -397,7 +397,8 @@ After you personalize `cv.md` / `profile.yml` for yourself, prefer keeping those
 | Playwright errors | `npx playwright install chromium` |
 | `npm run scan` finds no Levels boards | Confirm `portals.yml` → `tracked_companies_extra: seeds/levels-fyi/discovered-hyderabad-tracked-companies.json`; re-run `discover:levels-batch -- --hyderabad` |
 | Instahyre inbox has Sr / 4–10y roles | Pull latest branch, `node templates/india-scan/bootstrap.mjs`, re-scan; see `experience_filter` in `portals.yml` |
-| `local/india-scan/run.mjs` import errors | Re-bootstrap india-scan; run from repo root |
+| `local/india-scan/run.mjs` import errors | Re-bootstrap: `node templates/india-scan/bootstrap.mjs` (never use `sudo node`); run from repo root |
+| `cutshort-profile-tags.mjs` not found | Pull latest `feature/sguna-customizations`, then re-bootstrap india-scan |
 | Wrong Node version | `node -v` must be `^22.19` or `>=23.4` (see `package.json` `engines`) |
 
 More detail: [`docs/portal-expansion-plan.md`](docs/portal-expansion-plan.md) · [`docs/portal-expansion-reference.md`](docs/portal-expansion-reference.md) · [`templates/india-scan/README.md`](templates/india-scan/README.md) · [`seeds/levels-fyi/README.md`](seeds/levels-fyi/README.md)

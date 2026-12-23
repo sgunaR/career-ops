@@ -1,0 +1,674 @@
+{
+  "description": "All 95 Cutshort job categories. enabled: true only for roles matching your band (full-stack, backend, devops/SRE, applied AI). Toggle per tag.",
+  "profileJobsUrl": "https://cutshort.io/profile/all-jobs?tags=frontend-backend-fullstack-mobile-systems%2Fembedded%2Fiot-cto-big_data-tech_cofounder-blockchain-engineering_head-others_tech-data_science-data_analytics-ml_engineering-others_data_science_analytics-devops-cloud_solution_architect-sys_admin-it_security-site_reliability-others_devops_it_infrastructure-qa-automation_testing-others_qa%2Ftest_automation",
+  "enabledCount": 6,
+  "totalCount": 95,
+  "categories": [
+    {
+      "tag": "biz-analyst",
+      "label": "biz-analyst",
+      "headline": "Business analyst",
+      "tagCategory": "business-research",
+      "enabled": false
+    },
+    {
+      "tag": "others-business-research",
+      "label": "others",
+      "headline": "Business analyst",
+      "tagCategory": "business-research",
+      "enabled": false
+    },
+    {
+      "tag": "research-analyst",
+      "label": "research-analyst",
+      "headline": "Research analyst",
+      "tagCategory": "business-research",
+      "enabled": false
+    },
+    {
+      "tag": "data-analytics",
+      "label": "data-analytics",
+      "headline": "Data analyst",
+      "tagCategory": "data-science-analytics",
+      "enabled": false
+    },
+    {
+      "tag": "data-science",
+      "label": "data-science",
+      "headline": "Data science engineer",
+      "tagCategory": "data-science-analytics",
+      "enabled": false
+    },
+    {
+      "tag": "ml-engineering",
+      "label": "ml-engineering",
+      "headline": "ML engineering",
+      "tagCategory": "data-science-analytics",
+      "enabled": true
+    },
+    {
+      "tag": "others-data-science-analytics",
+      "label": "others",
+      "headline": "Data analyst",
+      "tagCategory": "data-science-analytics",
+      "enabled": false
+    },
+    {
+      "tag": "graphic-designer",
+      "label": "graphic-designer",
+      "headline": "Graphic designer",
+      "tagCategory": "design",
+      "enabled": false
+    },
+    {
+      "tag": "hardware-design",
+      "label": "hardware-design",
+      "headline": "Hardware designer",
+      "tagCategory": "design",
+      "enabled": false
+    },
+    {
+      "tag": "others-design",
+      "label": "others",
+      "headline": "Designer",
+      "tagCategory": "design",
+      "enabled": false
+    },
+    {
+      "tag": "physical-product-design",
+      "label": "physical-product-design",
+      "headline": "Product designer",
+      "tagCategory": "design",
+      "enabled": false
+    },
+    {
+      "tag": "print-design",
+      "label": "print-design",
+      "headline": "Print designer",
+      "tagCategory": "design",
+      "enabled": false
+    },
+    {
+      "tag": "ui-designer",
+      "label": "UI-designer",
+      "headline": "UI designer",
+      "tagCategory": "design",
+      "enabled": false
+    },
+    {
+      "tag": "ux-designer",
+      "label": "UX-designer",
+      "headline": "UX designer",
+      "tagCategory": "design",
+      "enabled": false
+    },
+    {
+      "tag": "cloud-solution-architect",
+      "label": "cloud-solution-architect",
+      "headline": "Cloud solution architect",
+      "tagCategory": "devops-it-infrastructure",
+      "enabled": false
+    },
+    {
+      "tag": "devops",
+      "label": "devops",
+      "headline": "Devops engineer",
+      "tagCategory": "devops-it-infrastructure",
+      "enabled": true
+    },
+    {
+      "tag": "it-security",
+      "label": "it-security",
+      "headline": "IT Security",
+      "tagCategory": "devops-it-infrastructure",
+      "enabled": false
+    },
+    {
+      "tag": "others-devops-it-infrastructure",
+      "label": "others",
+      "headline": "Devops engineer",
+      "tagCategory": "devops-it-infrastructure",
+      "enabled": false
+    },
+    {
+      "tag": "site-reliability",
+      "label": "site-reliability",
+      "headline": "Site reliability engineer",
+      "tagCategory": "devops-it-infrastructure",
+      "enabled": true
+    },
+    {
+      "tag": "sys-admin",
+      "label": "sys-admin",
+      "headline": "System administrator",
+      "tagCategory": "devops-it-infrastructure",
+      "enabled": false
+    },
+    {
+      "tag": "delivery-management",
+      "label": "delivery-management",
+      "headline": "Delivery manager",
+      "tagCategory": "engineering-management",
+      "enabled": false
+    },
+    {
+      "tag": "others-engineering-management",
+      "label": "others",
+      "headline": "Engineering manager",
+      "tagCategory": "engineering-management",
+      "enabled": false
+    },
+    {
+      "tag": "project-management",
+      "label": "project-management",
+      "headline": "Project manager",
+      "tagCategory": "engineering-management",
+      "enabled": false
+    },
+    {
+      "tag": "cfo",
+      "label": "CFO",
+      "headline": "Chief finance officer",
+      "tagCategory": "finance",
+      "enabled": false
+    },
+    {
+      "tag": "financial-accounting",
+      "label": "financial-accounting",
+      "headline": "Financial accountant",
+      "tagCategory": "finance",
+      "enabled": false
+    },
+    {
+      "tag": "financial-research",
+      "label": "financial-research",
+      "headline": "Financial researcher",
+      "tagCategory": "finance",
+      "enabled": false
+    },
+    {
+      "tag": "general-finance",
+      "label": "general-finance",
+      "headline": "General finance",
+      "tagCategory": "finance",
+      "enabled": false
+    },
+    {
+      "tag": "others-finance",
+      "label": "others",
+      "headline": "Finance",
+      "tagCategory": "finance",
+      "enabled": false
+    },
+    {
+      "tag": "general-hr",
+      "label": "general-HR",
+      "headline": "General HR",
+      "tagCategory": "hr-admin",
+      "enabled": false
+    },
+    {
+      "tag": "hr-consulting",
+      "label": "HR-consulting",
+      "headline": "HR Consultant",
+      "tagCategory": "hr-admin",
+      "enabled": false
+    },
+    {
+      "tag": "office-administration",
+      "label": "office-administration",
+      "headline": "Office administrator",
+      "tagCategory": "hr-admin",
+      "enabled": false
+    },
+    {
+      "tag": "others-hr-admin",
+      "label": "others",
+      "headline": "HR and admin",
+      "tagCategory": "hr-admin",
+      "enabled": false
+    },
+    {
+      "tag": "recruiter",
+      "label": "recruiter",
+      "headline": "Recruiter",
+      "tagCategory": "hr-admin",
+      "enabled": false
+    },
+    {
+      "tag": "b2b-marketing",
+      "label": "b2b-marketing",
+      "headline": "B2B Marketer",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "community-manager-marketing",
+      "label": "Community Manager",
+      "headline": "Community Manager",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "content-writer",
+      "label": "content-writer",
+      "headline": "Content writer",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "online-marketer",
+      "label": "digital-marketing",
+      "headline": "Digital marketer",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "email-marketing",
+      "label": "email-marketing",
+      "headline": "Email marketer",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "general-marketer",
+      "label": "general-marketer",
+      "headline": "General marketer",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "marcom/branding",
+      "label": "marcom / branding",
+      "headline": "Marketing communications and branding",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "market-research",
+      "label": "market-research",
+      "headline": "Market researcher",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "others-marketing",
+      "label": "others",
+      "headline": "Marketer",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "partnership/alliances",
+      "label": "partnership / alliances",
+      "headline": "Partnership and alliances",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "public-relations",
+      "label": "public-relations",
+      "headline": "Public relations",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "social-and-content-marketing",
+      "label": "social-and-content-marketing",
+      "headline": "Content marketer",
+      "tagCategory": "marketing",
+      "enabled": false
+    },
+    {
+      "tag": "category-management",
+      "label": "category-management",
+      "headline": "Category manager",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "account-management",
+      "label": "client-operations / account-management",
+      "headline": "Account manager",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "community-manager-operations",
+      "label": "Community Manager",
+      "headline": "Community Manager",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "customer-success",
+      "label": "customer-success",
+      "headline": "Customer Success Manager",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "field-operations",
+      "label": "field-operations",
+      "headline": "Field operations",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "fulfillment",
+      "label": "fulfillment",
+      "headline": "Operations",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "others-operations",
+      "label": "others",
+      "headline": "Operations",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "process-improvement",
+      "label": "process-improvement",
+      "headline": "Process improvement",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "procurement",
+      "label": "procurement",
+      "headline": "Operations",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "project-manager",
+      "label": "project-manager",
+      "headline": "Project manager",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "scm/logistics",
+      "label": "scm / logistics",
+      "headline": "Operations",
+      "tagCategory": "operations",
+      "enabled": false
+    },
+    {
+      "tag": "agile-coach",
+      "label": "agile-coach",
+      "headline": "Agile coach",
+      "tagCategory": "product",
+      "enabled": false
+    },
+    {
+      "tag": "others-product",
+      "label": "others",
+      "headline": "Product guy",
+      "tagCategory": "product",
+      "enabled": false
+    },
+    {
+      "tag": "product-manager",
+      "label": "product-management",
+      "headline": "Product manager",
+      "tagCategory": "product",
+      "enabled": false
+    },
+    {
+      "tag": "program-management",
+      "label": "program-management",
+      "headline": "Program manager",
+      "tagCategory": "product",
+      "enabled": false
+    },
+    {
+      "tag": "automation-testing",
+      "label": "automation-testing",
+      "headline": "Automation tester",
+      "tagCategory": "qa/test-automation",
+      "enabled": false
+    },
+    {
+      "tag": "qa",
+      "label": "manual-testing",
+      "headline": "Manual tester",
+      "tagCategory": "qa/test-automation",
+      "enabled": false
+    },
+    {
+      "tag": "others-qa/test-automation",
+      "label": "others",
+      "headline": "QA Tester",
+      "tagCategory": "qa/test-automation",
+      "enabled": false
+    },
+    {
+      "tag": "biz-developer",
+      "label": "business-development",
+      "headline": "Business developer",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "channels-and-alliances",
+      "label": "channels-and-alliances",
+      "headline": "Channels and alliances executive",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "corporate-sales",
+      "label": "enterprise-sales",
+      "headline": "Enterprise sales executive",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "field-sales",
+      "label": "field-sales",
+      "headline": "Field sales executive",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "general-sales",
+      "label": "general-sales",
+      "headline": "General sales executive",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "inside-sales",
+      "label": "inside-sales",
+      "headline": "Inside sales executive",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "others-sales",
+      "label": "others",
+      "headline": "Sales executive",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "pre-sales",
+      "label": "pre-sales",
+      "headline": "Pre sales executive",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "sales-head",
+      "label": "sales-head",
+      "headline": "Sales head",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "tele-sales",
+      "label": "tele-sales",
+      "headline": "Tele sales executive",
+      "tagCategory": "sales",
+      "enabled": false
+    },
+    {
+      "tag": "customer-support",
+      "label": "customer-support",
+      "headline": "Customer support",
+      "tagCategory": "support",
+      "enabled": false
+    },
+    {
+      "tag": "others-support-customer-success",
+      "label": "others",
+      "headline": "Customer support",
+      "tagCategory": "support",
+      "enabled": false
+    },
+    {
+      "tag": "tech-support",
+      "label": "tech-support",
+      "headline": "Tech support",
+      "tagCategory": "support",
+      "enabled": false
+    },
+    {
+      "tag": "backend",
+      "label": "backend",
+      "headline": "Backend developer",
+      "tagCategory": "tech",
+      "enabled": true
+    },
+    {
+      "tag": "blockchain",
+      "label": "blockchain",
+      "headline": "Blockchain developer",
+      "tagCategory": "tech",
+      "enabled": false
+    },
+    {
+      "tag": "cto",
+      "label": "CTO",
+      "headline": "Chief technical officer",
+      "tagCategory": "tech",
+      "enabled": false
+    },
+    {
+      "tag": "big-data",
+      "label": "data-engineering / big-data",
+      "headline": "Big data engineer",
+      "tagCategory": "tech",
+      "enabled": false
+    },
+    {
+      "tag": "engineering-head",
+      "label": "engineering-management",
+      "headline": "Engineering Management",
+      "tagCategory": "tech",
+      "enabled": false
+    },
+    {
+      "tag": "frontend",
+      "label": "frontend",
+      "headline": "Frontend developer",
+      "tagCategory": "tech",
+      "enabled": true
+    },
+    {
+      "tag": "fullstack",
+      "label": "fullstack",
+      "headline": "Fullstack developer",
+      "tagCategory": "tech",
+      "enabled": true
+    },
+    {
+      "tag": "mobile",
+      "label": "mobile",
+      "headline": "Mobile developer",
+      "tagCategory": "tech",
+      "enabled": false
+    },
+    {
+      "tag": "others-tech",
+      "label": "others",
+      "headline": "Techie",
+      "tagCategory": "tech",
+      "enabled": false
+    },
+    {
+      "tag": "systems/embedded/iot",
+      "label": "systems / embedded / networking",
+      "headline": "Systems engineer",
+      "tagCategory": "tech",
+      "enabled": false
+    },
+    {
+      "tag": "tech-cofounder",
+      "label": "tech-cofounder",
+      "headline": "Tech cofounder",
+      "tagCategory": "tech",
+      "enabled": false
+    },
+    {
+      "tag": "others-training/teaching",
+      "label": "others",
+      "headline": "Trainer",
+      "tagCategory": "training/teaching",
+      "enabled": false
+    },
+    {
+      "tag": "training",
+      "label": "training",
+      "headline": "Trainer",
+      "tagCategory": "training/teaching",
+      "enabled": false
+    },
+    {
+      "tag": "business-writing",
+      "label": "business-writing",
+      "headline": "Business writer",
+      "tagCategory": "writing",
+      "enabled": false
+    },
+    {
+      "tag": "content-writer-under-writing",
+      "label": "content-writer",
+      "headline": "Content writer",
+      "tagCategory": "writing",
+      "enabled": false
+    },
+    {
+      "tag": "documentation",
+      "label": "documentation",
+      "headline": "Documentation",
+      "tagCategory": "writing",
+      "enabled": false
+    },
+    {
+      "tag": "journalism",
+      "label": "journalism",
+      "headline": "Journalist",
+      "tagCategory": "writing",
+      "enabled": false
+    },
+    {
+      "tag": "others-writing",
+      "label": "others",
+      "headline": "Writer",
+      "tagCategory": "writing",
+      "enabled": false
+    },
+    {
+      "tag": "technical-writing",
+      "label": "technical-writing",
+      "headline": "Technical writer",
+      "tagCategory": "writing",
+      "enabled": false
+    }
+  ],
+  "scrapeNotes": "Aligned to modes/_profile.md + india-scan keywords: not CTO/cofounder, QA, pure analyst, sysadmin, or others-* catch-alls. SAP has no Cutshort category tag."
+}

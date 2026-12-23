@@ -55,6 +55,41 @@ export function loadIndiaScanConfig() {
     indeed_location: raw.indeed_location ?? 'Hyderabad, Telangana',
     instahyre_location: raw.instahyre_location ?? 'Hyderabad',
     cutshort_location: raw.cutshort_location ?? 'Hyderabad',
+    cutshort_scrape_mode: String(raw.cutshort_scrape_mode || 'keywords'),
+    cutshort_profile_each_category:
+      raw.cutshort_profile_each_category !== undefined
+        ? Boolean(raw.cutshort_profile_each_category)
+        : true,
+    cutshort_profile_scrape: raw.cutshort_profile_scrape
+      ? String(raw.cutshort_profile_scrape)
+      : 'lazy-scroll',
+    cutshort_lazy_scroll_max_rounds:
+      Number(raw.cutshort_lazy_scroll_max_rounds) > 0
+        ? Number(raw.cutshort_lazy_scroll_max_rounds)
+        : 40,
+    cutshort_lazy_scroll_pause_ms:
+      Number(raw.cutshort_lazy_scroll_pause_ms) >= 0
+        ? Number(raw.cutshort_lazy_scroll_pause_ms)
+        : 1500,
+    cutshort_profile_jobs_url: raw.cutshort_profile_jobs_url
+      ? String(raw.cutshort_profile_jobs_url)
+      : '',
+    cutshort_profile_tags_combined: raw.cutshort_profile_tags_combined
+      ? String(raw.cutshort_profile_tags_combined)
+      : '',
+    cutshort_profile_tags: Array.isArray(raw.cutshort_profile_tags)
+      ? raw.cutshort_profile_tags.map(String).filter(Boolean)
+      : [],
+    cutshort_profile_filter_path: raw.cutshort_profile_filter_path
+      ? String(raw.cutshort_profile_filter_path)
+      : '',
+    cutshort_findjobs_max_pages:
+      raw.cutshort_findjobs_max_pages != null && raw.cutshort_findjobs_max_pages !== ''
+        ? Number(raw.cutshort_findjobs_max_pages)
+        : 0,
+    cutshort_public_categories: Array.isArray(raw.cutshort_public_categories)
+      ? raw.cutshort_public_categories.map(String).filter(Boolean)
+      : [],
     peerlist_india_only: raw.peerlist_india_only !== false,
     peerlist_scrape_mode: String(raw.peerlist_scrape_mode || 'keywords'),
     peerlist_categories: Array.isArray(raw.peerlist_categories)
