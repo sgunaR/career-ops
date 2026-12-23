@@ -6,6 +6,7 @@ import { canonStatus } from "@/lib/format";
 import { cumulativeProgressWithHistory } from "@/lib/funnel-tiles.mjs";
 import { analyticsApplications } from "@/lib/analytics-data";
 import { computeProgressMetrics, computeStatsMetrics, generateInsights, resolveAnalyticsView } from "@/lib/analytics-metrics.mjs";
+import { readProfileArchetypes } from "@/lib/profile-archetypes.mjs";
 import { AnalyticsShell, ProgressPanel, StatsPanel } from "@/components/analytics-view";
 import { FunnelRates } from "@/components/analytics/funnel-rates";
 import { SearchInsights } from "@/components/analytics/search-insights";
@@ -67,6 +68,8 @@ function CalendarView({ params }: { params: Record<string, string | string[] | u
 }
 
 function SearchStatsView({ applications }: { applications: Application[] }) {
-  const stats = computeStatsMetrics(analyticsApplications(applications));
+  // Grouped by the archetypes in the user's modes/_profile.md. An unreadable
+  // profile throws here rather than showing every role as ungrouped.
+  const stats = computeStatsMetrics(analyticsApplications(applications), readProfileArchetypes(careerOpsRoot()));
   return <StatsPanel metrics={stats} insights={generateInsights(stats)} />;
 }

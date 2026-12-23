@@ -7,12 +7,71 @@ import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { LanguageToggle } from "@/components/language-toggle";
 import { WorkerPills } from "@/components/jobs/worker-pills";
 import { UsageMeter } from "@/components/usage-meter";
 import { instrumentSerif } from "@/lib/fonts";
-import { visibleNavItems } from "@/lib/nav-items";
+import { isActivePath, visibleNavItems } from "@/lib/nav-items";
 import { useNavActive } from "@/lib/use-nav-active";
 import { useJobs } from "@/components/jobs/job-store";
+import { useT } from "@/components/i18n-provider";
+import type { T } from "@/lib/i18n";
+
+export function translateNavLabel(t: T, label: string): string {
+  switch (label) {
+    case "Today":
+      return t("Today");
+    case "Explore":
+      return t("Explore");
+    case "Scheduled scans":
+      return t("Scheduled scans");
+    case "Pipeline":
+      return t("Pipeline");
+    case "Follow-ups":
+      return t("Follow-ups");
+    case "Portals":
+      return t("Portals");
+    case "Analytics":
+      return t("Analytics");
+    case "CV":
+      return t("CV");
+    case "New application":
+      return t("New application");
+    case "Documents":
+      return t("Documents");
+    case "Preparation":
+      return t("Preparation");
+    case "Config":
+      return t("Config");
+    case "Local":
+      return t("Local");
+    case "Companies":
+      return t("Companies");
+    case "Referrals":
+      return t("Referrals");
+    case "Network":
+      return t("Network");
+    case "Telemetry":
+      return t("Telemetry");
+    case "Open source":
+      return t("Open source");
+    case "GSoC":
+      return t("GSoC");
+    default:
+      return label;
+  }
+}
+
+export function translateNavChip(t: T, chip: string): string {
+  switch (chip) {
+    case "New":
+      return t("New");
+    case "Easy":
+      return t("Easy");
+    default:
+      return chip;
+  }
+}
 
 // Mobile navigation (< md): a glass top bar + a right-side slide-over drawer that
 // mirrors the desktop sidebar (nav + workers + usage + theme). Premium details:
@@ -75,6 +134,7 @@ function MobileNavLink({
 
 export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
   const pathname = usePathname();
+  const t = useT();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const { jobs } = useJobs();
@@ -111,11 +171,11 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
       }
     };
     document.addEventListener("keydown", onKey);
-    const t = window.setTimeout(() => panelRef.current?.querySelector<HTMLElement>("a, button")?.focus(), 60);
+    const timer = window.setTimeout(() => panelRef.current?.querySelector<HTMLElement>("a, button")?.focus(), 60);
     return () => {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", onKey);
-      window.clearTimeout(t);
+      window.clearTimeout(timer);
     };
   }, [open]);
 
@@ -155,7 +215,7 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
       <style>{STYLE}</style>
 
       <header className="co-mnav flex items-center gap-2 border-b border-border px-4 pb-3 md:hidden">
-        <Link href="/" className="flex min-h-[44px] items-center gap-2" aria-label="career-ops home">
+        <Link href="/" className="flex min-h-[44px] items-center gap-2" aria-label={t("career-ops home")}>
           <CoMark size={26} />
           <span className={`${instrumentSerif.className} relative -top-px text-xl text-landing`}>career-ops</span>
         </Link>
@@ -164,7 +224,7 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
           <button
             type="button"
             onClick={() => setOpen(true)}
-            aria-label="Open menu"
+            aria-label={t("Open menu")}
             aria-expanded={open}
             className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
           >
@@ -180,7 +240,7 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Navigation menu"
+        aria-label={t("Navigation menu")}
         inert={!open}
         className={cn("co-mdrawer flex flex-col border-l border-border bg-surface md:hidden", open && "open")}
         onTouchStart={onTouchStart}
@@ -188,11 +248,11 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
         onTouchEnd={onTouchEnd}
       >
         <div className="flex items-center justify-between px-4 py-3">
-          <span className={`${instrumentSerif.className} text-lg text-landing`}>Menu</span>
+          <span className={`${instrumentSerif.className} text-lg text-landing`}>{t("Menu")}</span>
           <button
             type="button"
             onClick={() => setOpen(false)}
-            aria-label="Close menu"
+            aria-label={t("Close menu")}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
           >
             <X className="size-5" />
@@ -200,16 +260,29 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
         </div>
 
         <nav className="flex flex-col gap-1 px-3">
-          {visibleNavItems(followupsEnabled).map(({ href, label, icon, chip }) => (
-            <MobileNavLink
-              key={href}
-              href={href}
-              label={label}
-              icon={icon}
-              chip={chip}
-              onNavigate={() => setOpen(false)}
-            />
-          ))}
+          {visibleNavItems(followupsEnabled).map(({ href, label, icon: Icon, chip }) => {
+            const active = isActivePath(href, pathname);
+            return (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setOpen(false)}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] transition-colors",
+                  active ? "bg-brand-soft text-brand-text" : "text-muted hover:bg-surface-hover hover:text-foreground",
+                )}
+              >
+                <Icon className="size-5" />
+                {translateNavLabel(t, label)}
+                {chip && (
+                  <span className="ml-auto rounded-full border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
+                    {translateNavChip(t, chip)}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="px-3">
@@ -218,7 +291,10 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
 
         <div className="co-msafe mt-auto space-y-3 border-t border-border px-4 pt-4">
           <UsageMeter />
-          <ThemeToggle showLabel className="bg-surface-hover/40" />
+          <div className="flex items-center gap-1">
+            <LanguageToggle className="min-h-[44px] min-w-[44px]" />
+            <ThemeToggle showLabel className="bg-surface-hover/40" />
+          </div>
         </div>
       </aside>
     </>

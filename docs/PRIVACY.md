@@ -55,11 +55,14 @@ holds only fictional placeholders.
 
 Exact values you list under `protected:` in `config/privacy.yml`. Matching is:
 
-- **case-insensitive** for text;
+- **case-insensitive** for text, and **spacing-insensitive**: any run of
+  whitespace between words (two spaces, a no-break space, a line break from a
+  wrapped PDF line) matches one space;
 - **digits-only** for numbers and phones, so `+1 555 010 0199`,
   `15550100199` and `(555) 010-0199` all match one entry;
 - **length-floored**: a value shorter than 5 characters (or 5 digits) is
-  ignored, because guarding it would block ordinary prose. Store salary as an
+  ignored, counted after runs of whitespace fold to one space (`"ab   c"` is
+  4 characters), because guarding it would block ordinary prose. Store salary as an
   absolute annual figure (`145000`) rather than a short form (`145`) so it stays
   guardable.
 
@@ -204,11 +207,30 @@ node pii-workspace.mjs scrub     # replace configured text values with tokens (n
 node pii-workspace.mjs restore   # put the real values back
 ```
 
+It covers `cv.md`, `config/profile.yml`, `modes/_profile.md`,
+`article-digest.md` and `data/career-profile.yml`; list your own files under a
+top-level `workspace_files:` in `config/privacy.yml` (not under `protected:`; a
+listed file that does not exist, or that leads outside the data root through a
+symbolic link, is reported and skipped). `status` also lists the text files
+under the data root that still hold a configured value (path and count, never
+the value), so you see what a session could read: a configured number counts
+once per line that holds it, since scrub leaves numbers readable. The privacy
+config itself always holds the values, so `status` names it once instead of
+listing it.
+
+`status` reads only files ending in `.md`, `.yml`, `.yaml`, `.json`, `.jsonl`,
+`.tsv`, `.csv`, `.txt`, `.tex` or `.html`, each up to 2 MiB. It does not follow
+symbolic links, and skips `.git`, `node_modules` and nested checkouts. A clean
+report covers those files only: a PDF, a larger file or a linked folder can
+still hold a value.
+
 > **`scrub` mutates your CV and profile in place.** A crash or a forgotten
 > `restore` leaves those files tokenized. Always run `restore` when the session
-> ends. The token map (`.pii-token-map.json`, gitignored) holds your real values,
-> so treat it exactly as you treat `cv.md`. Warn CLI agents not to read the token
-> map, or place `CAREER_OPS_ROOT` outside the agent workspace.
+> ends. The token map holds your real values, so treat it exactly as you treat
+> `cv.md`. By default it is `.pii-token-map.json` in the data root (gitignored),
+> which is the folder a CLI agent works in: set `PII_TOKEN_MAP` to a path
+> outside it (`status` warns while it is inside), and use the same value for
+> `scrub`, `status` and `restore`.
 
 ---
 
@@ -242,7 +264,8 @@ Read these. The guard is useful precisely because its edges are stated.
    the default — has no equivalent gap.
 8. **`pii-workspace.mjs scrub` tokenizes configured text values only.** Configured
    numeric values (such as salaries and phone numbers) cannot be tokenized and
-   remain readable on disk.
+   remain readable on disk. It rewrites only the files listed above; reports,
+   JDs and other data-root files keep real values (`status` lists them).
 
 ---
 
