@@ -271,7 +271,7 @@ That file lists employers whose **ATS `careers_url`** was resolved from the Hyde
 | `companies-full.tsv` / `.json` | `discover-loop.log`, `discover-hyderabad-deep.log` |
 | `hyderabad-companies.tsv` | `discover-batch-state.json`, `discover-unresolved.jsonl` |
 | `hyderabad-levels-jobs.json`, `hyderabad-open-jobs-employers.tsv` | `jobs-pages/*.json`, `levels-search-companies.*` |
-| `discovered-hyderabad-tracked-companies.json` (small; ships on branch) | `discovered-tracked-companies.json` (65k probe output) |
+| `discovered-hyderabad-tracked-companies.json`, **`discovered-tracked-companies.json`** (global ATS boards from batched discover) | `discover-*.log`, `discover-batch-state.json`, `discover-unresolved.jsonl`, `jobs-pages/`, `levels-search-companies.*` |
 
 **Refresh Hyderabad employer list** (more companies → more ATS probes):
 
