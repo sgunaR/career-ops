@@ -1,0 +1,1466 @@
+{
+  "builtAt": "2026-12-23T11:37:30.510Z",
+  "source": "seeds/levels-fyi/companies-full.tsv",
+  "note": "Feed scan via portals.yml tracked_companies_extra. Workday boards need hints and are skipped in batch (includeWorkday: false).",
+  "count": 230,
+  "lastRun": {
+    "probed": 35,
+    "resolved": 3,
+    "unresolved": 33,
+    "blacklisted": 0
+  },
+  "entries": [
+    {
+      "name": "100ms",
+      "careers_url": "https://jobs.lever.co/100ms",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 11 jobs at probe)"
+    },
+    {
+      "name": "10beauty",
+      "careers_url": "https://job-boards.greenhouse.io/10beauty",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 7 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/10beauty/jobs"
+    },
+    {
+      "name": "12twenty",
+      "careers_url": "https://job-boards.greenhouse.io/12twenty",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 2 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/12twenty/jobs"
+    },
+    {
+      "name": "150bond",
+      "careers_url": "https://job-boards.greenhouse.io/150bond",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 5 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/150bond/jobs"
+    },
+    {
+      "name": "15five",
+      "careers_url": "https://jobs.lever.co/15five",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 5 jobs at probe)"
+    },
+    {
+      "name": "17live",
+      "careers_url": "https://17live.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 6 jobs at probe) [audit: canonical URL]"
+    },
+    {
+      "name": "1kosmos",
+      "careers_url": "https://apply.workable.com/1kosmos",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (workable; 12 jobs at probe)"
+    },
+    {
+      "name": "1password",
+      "careers_url": "https://jobs.ashbyhq.com/1password",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 60 jobs at probe)"
+    },
+    {
+      "name": "1uphealth",
+      "careers_url": "https://jobs.ashbyhq.com/1uphealth",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 2 jobs at probe)"
+    },
+    {
+      "name": "1valet",
+      "careers_url": "https://1valet.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 9 jobs at probe) [audit: canonical URL]"
+    },
+    {
+      "name": "23andme",
+      "careers_url": "https://ats.rippling.com/23andme/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 17 jobs at probe)"
+    },
+    {
+      "name": "22squared",
+      "careers_url": "https://recruiting.ultipro.com/GUI1004GGINC/JobBoard/d3daaef0-d516-46f9-9f8e-1856286257d6/",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; ultipro; 3 jobs) [audit: canonical URL]",
+      "provider": "ultipro"
+    },
+    {
+      "name": "2u",
+      "careers_url": "https://job-boards.greenhouse.io/2u",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 6 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/2u/jobs"
+    },
+    {
+      "name": "2ulaundry",
+      "careers_url": "https://2ulaundry.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 5 jobs at probe)"
+    },
+    {
+      "name": "24g",
+      "careers_url": "https://24g.applytojob.com/apply/jobs/",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; jazzhr; 1 jobs)",
+      "provider": "jazzhr"
+    },
+    {
+      "name": "360insights",
+      "careers_url": "https://ats.rippling.com/360insights/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 8 jobs at probe)"
+    },
+    {
+      "name": "360learning",
+      "careers_url": "https://jobs.lever.co/360learning",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 39 jobs at probe)"
+    },
+    {
+      "name": "365talents",
+      "careers_url": "https://careers.smartrecruiters.com/365talents",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 5 jobs at probe)"
+    },
+    {
+      "name": "3ap",
+      "careers_url": "https://3ap.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 3 jobs at probe) [audit: canonical URL]"
+    },
+    {
+      "name": "3commas",
+      "careers_url": "https://jobs.ashbyhq.com/3commas",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 1 jobs at probe)"
+    },
+    {
+      "name": "3degrees",
+      "careers_url": "https://apply.workable.com/3degrees",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (workable; 7 jobs at probe)"
+    },
+    {
+      "name": "3lateral",
+      "careers_url": "https://job-boards.greenhouse.io/3lateral",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 1 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/3lateral/jobs"
+    },
+    {
+      "name": "3yourmind",
+      "careers_url": "https://3yourmind.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 2 jobs at probe)"
+    },
+    {
+      "name": "42dot",
+      "careers_url": "https://jobs.ashbyhq.com/42dot",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 128 jobs at probe)"
+    },
+    {
+      "name": "615 Ventures",
+      "careers_url": "https://615-ventures.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 1 jobs at probe)"
+    },
+    {
+      "name": "617mediagroup",
+      "careers_url": "https://job-boards.greenhouse.io/617mediagroup",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 10 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/617mediagroup/jobs"
+    },
+    {
+      "name": "66degrees",
+      "careers_url": "https://job-boards.greenhouse.io/66degrees",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 12 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/66degrees/jobs"
+    },
+    {
+      "name": "6sense",
+      "careers_url": "https://job-boards.greenhouse.io/6sense",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 34 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/6sense/jobs"
+    },
+    {
+      "name": "75f",
+      "careers_url": "https://75f.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 1 jobs at probe)"
+    },
+    {
+      "name": "7shifts",
+      "careers_url": "https://jobs.ashbyhq.com/7shifts",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 10 jobs at probe)"
+    },
+    {
+      "name": "888spectate",
+      "careers_url": "https://888spectate.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 1 jobs at probe)"
+    },
+    {
+      "name": "8vc",
+      "careers_url": "https://jobs.ashbyhq.com/8vc",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 5 jobs at probe)"
+    },
+    {
+      "name": "9fin",
+      "careers_url": "https://jobs.ashbyhq.com/9fin",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 36 jobs at probe)"
+    },
+    {
+      "name": "A Place For Mom",
+      "careers_url": "https://jobs.ashbyhq.com/a-place-for-mom",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 13 jobs at probe)"
+    },
+    {
+      "name": "A Dec",
+      "careers_url": "https://adec.wd5.myworkdayjobs.com/A-dec",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-workday; workday; 20 jobs)",
+      "provider": "workday"
+    },
+    {
+      "name": "A Lign",
+      "careers_url": "https://align.wd503.myworkdayjobs.com/A-LIGN",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-workday; workday; 20 jobs)",
+      "provider": "workday"
+    },
+    {
+      "name": "A24",
+      "careers_url": "https://job-boards.greenhouse.io/a24",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 6 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/a24/jobs"
+    },
+    {
+      "name": "A2z Sync",
+      "careers_url": "https://apply.workable.com/a2z-sync",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (workable; 11 jobs at probe)"
+    },
+    {
+      "name": "Aaron School",
+      "careers_url": "https://jobs.ashbyhq.com/aaron-school",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 1 jobs at probe)"
+    },
+    {
+      "name": "Aai Solutions",
+      "careers_url": "https://aaisolutions.bamboohr.com/login.php",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; bamboohr; 4 jobs)",
+      "provider": "bamboohr"
+    },
+    {
+      "name": "Aaru",
+      "careers_url": "https://jobs.ashbyhq.com/aaru",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 38 jobs at probe)"
+    },
+    {
+      "name": "Abacum",
+      "careers_url": "https://jobs.ashbyhq.com/abacum",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 17 jobs at probe)"
+    },
+    {
+      "name": "Abbadox",
+      "careers_url": "https://abbadox.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 5 jobs at probe)"
+    },
+    {
+      "name": "Abbvie",
+      "careers_url": "https://careers.smartrecruiters.com/abbvie",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 2144 jobs at probe)"
+    },
+    {
+      "name": "Abby Care",
+      "careers_url": "https://jobs.ashbyhq.com/abby-care",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 34 jobs at probe)"
+    },
+    {
+      "name": "Abbyy",
+      "careers_url": "https://job-boards.greenhouse.io/abbyy",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 29 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/abbyy/jobs"
+    },
+    {
+      "name": "Abc",
+      "careers_url": "https://ats.rippling.com/abc/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 2 jobs at probe)"
+    },
+    {
+      "name": "Abc Arbitrage",
+      "careers_url": "https://abc-arbitrage.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 10 jobs at probe)"
+    },
+    {
+      "name": "Abcellera",
+      "careers_url": "https://job-boards.greenhouse.io/abcellera",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 36 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/abcellera/jobs"
+    },
+    {
+      "name": "Abelcine",
+      "careers_url": "https://careers.smartrecruiters.com/abelcine",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Aberdeen Home Care",
+      "careers_url": "https://aberdeen-home-care.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 1 jobs at probe)"
+    },
+    {
+      "name": "Abi",
+      "careers_url": "https://ats.rippling.com/abi/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 3 jobs at probe)"
+    },
+    {
+      "name": "Abetech",
+      "careers_url": "https://recruiting.paylocity.com/recruiting/jobs/All/fc3b2a47-301d-4099-9e6e-5c48464509aa/Abraham-Technical-Services-Inc",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; paylocity; 1 jobs)",
+      "provider": "paylocity"
+    },
+    {
+      "name": "Able",
+      "careers_url": "https://able.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 1 jobs at probe)"
+    },
+    {
+      "name": "Ableto",
+      "careers_url": "https://careers.smartrecruiters.com/ableto",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Abridge",
+      "careers_url": "https://jobs.ashbyhq.com/abridge",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 35 jobs at probe)"
+    },
+    {
+      "name": "Absci",
+      "careers_url": "https://jobs.ashbyhq.com/absci",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 9 jobs at probe)"
+    },
+    {
+      "name": "Absencesoft",
+      "careers_url": "https://ats.rippling.com/absencesoft/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 10 jobs at probe)"
+    },
+    {
+      "name": "Abundant",
+      "careers_url": "https://jobs.ashbyhq.com/abundant",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 6 jobs at probe)"
+    },
+    {
+      "name": "Abricare",
+      "careers_url": "https://job-boards.greenhouse.io/abricareinc/jobs/4061490009",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; greenhouse; 22 jobs)",
+      "provider": "greenhouse"
+    },
+    {
+      "name": "Acadaca",
+      "careers_url": "https://acadaca.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 22 jobs at probe)"
+    },
+    {
+      "name": "Academia",
+      "careers_url": "https://jobs.ashbyhq.com/academia",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 3 jobs at probe)"
+    },
+    {
+      "name": "Accela",
+      "careers_url": "https://job-boards.greenhouse.io/accela",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 8 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/accela/jobs"
+    },
+    {
+      "name": "Accelbyte",
+      "careers_url": "https://accelbyte.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 4 jobs at probe)"
+    },
+    {
+      "name": "Acceldata",
+      "careers_url": "https://jobs.lever.co/acceldata",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 41 jobs at probe)"
+    },
+    {
+      "name": "Accelerant",
+      "careers_url": "https://ats.rippling.com/accelerant/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 19 jobs at probe)"
+    },
+    {
+      "name": "Accelo",
+      "careers_url": "https://accelo.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 4 jobs at probe)"
+    },
+    {
+      "name": "Accenture",
+      "careers_url": "https://accenture.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 4 jobs at probe)"
+    },
+    {
+      "name": "Accessfintech",
+      "careers_url": "https://apply.workable.com/accessfintech",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (workable; 1 jobs at probe)"
+    },
+    {
+      "name": "Accommodations Plus International",
+      "careers_url": "https://ats.rippling.com/accommodations-plus-international/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 49 jobs at probe)"
+    },
+    {
+      "name": "Accor",
+      "careers_url": "https://careers.smartrecruiters.com/accor",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 442 jobs at probe)"
+    },
+    {
+      "name": "Accord",
+      "careers_url": "https://jobs.ashbyhq.com/accord",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 2 jobs at probe)"
+    },
+    {
+      "name": "Accorded",
+      "careers_url": "https://ats.rippling.com/accorded/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 1 jobs at probe)"
+    },
+    {
+      "name": "Accrete Ai",
+      "careers_url": "https://accrete-ai.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 10 jobs at probe)"
+    },
+    {
+      "name": "Accurx",
+      "careers_url": "https://jobs.ashbyhq.com/accurx",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 8 jobs at probe)"
+    },
+    {
+      "name": "Accuweather",
+      "careers_url": "https://job-boards.greenhouse.io/accuweather",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 22 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/accuweather/jobs"
+    },
+    {
+      "name": "Ace",
+      "careers_url": "https://ats.rippling.com/ace/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 15 jobs at probe)"
+    },
+    {
+      "name": "Aceable",
+      "careers_url": "https://job-boards.greenhouse.io/aceable",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 1 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/aceable/jobs"
+    },
+    {
+      "name": "Acg",
+      "careers_url": "https://acg.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 5 jobs at probe)"
+    },
+    {
+      "name": "Achieveit",
+      "careers_url": "https://achieveit.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 3 jobs at probe)"
+    },
+    {
+      "name": "Achievers",
+      "careers_url": "https://jobs.lever.co/achievers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 16 jobs at probe)"
+    },
+    {
+      "name": "Acommerce",
+      "careers_url": "https://job-boards.greenhouse.io/acommerce",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 86 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/acommerce/jobs"
+    },
+    {
+      "name": "Acorns",
+      "careers_url": "https://jobs.ashbyhq.com/acorns",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 8 jobs at probe)"
+    },
+    {
+      "name": "Acquia",
+      "careers_url": "https://job-boards.greenhouse.io/acquia",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 5 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/acquia/jobs"
+    },
+    {
+      "name": "Acres",
+      "careers_url": "https://ats.rippling.com/acres/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 3 jobs at probe)"
+    },
+    {
+      "name": "Act",
+      "careers_url": "https://join.com/companies/act",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (join; 4 jobs at probe)"
+    },
+    {
+      "name": "Act Commodities",
+      "careers_url": "https://job-boards.greenhouse.io/act-commodities",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 1 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/act-commodities/jobs"
+    },
+    {
+      "name": "Act On",
+      "careers_url": "https://careers.smartrecruiters.com/act-on",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 32 jobs at probe)"
+    },
+    {
+      "name": "Actblue",
+      "careers_url": "https://job-boards.greenhouse.io/actblue",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 1 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/actblue/jobs"
+    },
+    {
+      "name": "Actfore",
+      "careers_url": "https://actfore.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 2 jobs at probe)"
+    },
+    {
+      "name": "Actico",
+      "careers_url": "https://actico.recruitee.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (recruitee; 7 jobs at probe)"
+    },
+    {
+      "name": "Action",
+      "careers_url": "https://job-boards.greenhouse.io/action",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 10 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/action/jobs"
+    },
+    {
+      "name": "Active911",
+      "careers_url": "https://job-boards.greenhouse.io/active911",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 1 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/active911/jobs"
+    },
+    {
+      "name": "Activecampaign",
+      "careers_url": "https://jobs.lever.co/activecampaign",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 8 jobs at probe)"
+    },
+    {
+      "name": "Activeviam",
+      "careers_url": "https://activeviam.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 2 jobs at probe)"
+    },
+    {
+      "name": "Acturis",
+      "careers_url": "https://acturis.recruitee.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (recruitee; 23 jobs at probe)"
+    },
+    {
+      "name": "Acuitymd",
+      "careers_url": "https://job-boards.greenhouse.io/acuitymd",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 13 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/acuitymd/jobs"
+    },
+    {
+      "name": "Acumatica",
+      "careers_url": "https://careers.smartrecruiters.com/acumatica",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 22 jobs at probe)"
+    },
+    {
+      "name": "Acumen",
+      "careers_url": "https://job-boards.greenhouse.io/acumen",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 15 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/acumen/jobs"
+    },
+    {
+      "name": "Acurastem",
+      "careers_url": "https://careers.smartrecruiters.com/acurastem",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 2 jobs at probe)"
+    },
+    {
+      "name": "Ad Hoc",
+      "careers_url": "https://jobs.ashbyhq.com/ad-hoc",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 17 jobs at probe)"
+    },
+    {
+      "name": "Adalo",
+      "careers_url": "https://adalo.pinpointhq.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (pinpoint; 1 jobs at probe)"
+    },
+    {
+      "name": "Adapt",
+      "careers_url": "https://jobs.ashbyhq.com/adapt",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 1 jobs at probe)"
+    },
+    {
+      "name": "Adastra",
+      "careers_url": "https://adastra.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 1 jobs at probe)"
+    },
+    {
+      "name": "Adcom",
+      "careers_url": "https://adcom.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 4 jobs at probe)"
+    },
+    {
+      "name": "Addi",
+      "careers_url": "https://jobs.ashbyhq.com/addi",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 24 jobs at probe)"
+    },
+    {
+      "name": "Addigy",
+      "careers_url": "https://addigy.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 3 jobs at probe)"
+    },
+    {
+      "name": "Adecco",
+      "careers_url": "https://adecco.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 5 jobs at probe)"
+    },
+    {
+      "name": "Adelaide",
+      "careers_url": "https://ats.rippling.com/adelaide/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 5 jobs at probe)"
+    },
+    {
+      "name": "Adeptid",
+      "careers_url": "https://jobs.lever.co/adeptid",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 5 jobs at probe)"
+    },
+    {
+      "name": "Adesa",
+      "careers_url": "https://job-boards.greenhouse.io/adesa",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 91 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/adesa/jobs"
+    },
+    {
+      "name": "Adjarabet",
+      "careers_url": "https://jobs.lever.co/adjarabet",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 3 jobs at probe)"
+    },
+    {
+      "name": "Adjust",
+      "careers_url": "https://adjust.recruitee.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (recruitee; 35 jobs at probe)"
+    },
+    {
+      "name": "Adkf",
+      "careers_url": "https://careers.smartrecruiters.com/adkf",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Adludio",
+      "careers_url": "https://careers.smartrecruiters.com/adludio",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Admios",
+      "careers_url": "https://job-boards.greenhouse.io/admios",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 3 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/admios/jobs"
+    },
+    {
+      "name": "Adonis",
+      "careers_url": "https://jobs.ashbyhq.com/adonis",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 8 jobs at probe)"
+    },
+    {
+      "name": "Adpushup",
+      "careers_url": "https://careers.smartrecruiters.com/adpushup",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Adquick",
+      "careers_url": "https://adquick.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 3 jobs at probe)"
+    },
+    {
+      "name": "Adtechnacity",
+      "careers_url": "https://recruiting.paylocity.com/recruiting/jobs/All/f1033723-456f-41cd-86c3-6a0572e51f21/Adtechnacity-LLC",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; paylocity; 1 jobs)",
+      "provider": "paylocity"
+    },
+    {
+      "name": "Adthena",
+      "careers_url": "https://jobs.ashbyhq.com/adthena",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 8 jobs at probe)"
+    },
+    {
+      "name": "Advanced",
+      "careers_url": "https://advanced.recruitee.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (recruitee; 3 jobs at probe)"
+    },
+    {
+      "name": "Advantage Design Group",
+      "careers_url": "https://advantage-design-group.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 1 jobs at probe)"
+    },
+    {
+      "name": "Advantia Health",
+      "careers_url": "https://advantia-health.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 29 jobs at probe)"
+    },
+    {
+      "name": "Advantive",
+      "careers_url": "https://advantive.recruitee.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (recruitee; 8 jobs at probe)"
+    },
+    {
+      "name": "Advantmed",
+      "careers_url": "https://careers.smartrecruiters.com/advantmed",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Adventhealth",
+      "careers_url": "https://adventhealth.pinpointhq.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (pinpoint; 2 jobs at probe)"
+    },
+    {
+      "name": "Advisorengine",
+      "careers_url": "https://advisorengine.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 1 jobs at probe)"
+    },
+    {
+      "name": "Advoc8",
+      "careers_url": "https://ats.rippling.com/advoc8/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 8 jobs at probe)"
+    },
+    {
+      "name": "Adyen",
+      "careers_url": "https://job-boards.greenhouse.io/adyen",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 199 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/adyen/jobs"
+    },
+    {
+      "name": "Aefis",
+      "careers_url": "https://aefis.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 1 jobs at probe)"
+    },
+    {
+      "name": "Aegis",
+      "careers_url": "https://ats.rippling.com/aegis/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 41 jobs at probe)"
+    },
+    {
+      "name": "Aeon",
+      "careers_url": "https://jobs.lever.co/aeon",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 9 jobs at probe)"
+    },
+    {
+      "name": "Aeroseal",
+      "careers_url": "https://aeroseal.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 8 jobs at probe)"
+    },
+    {
+      "name": "Aescape",
+      "careers_url": "https://jobs.ashbyhq.com/aescape",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 2 jobs at probe)"
+    },
+    {
+      "name": "Aeva",
+      "careers_url": "https://jobs.lever.co/aeva",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 49 jobs at probe)"
+    },
+    {
+      "name": "Aerwave",
+      "careers_url": "https://ats.rippling.com/aerwavecareers/jobs",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; rippling; 6 jobs)",
+      "provider": "rippling"
+    },
+    {
+      "name": "Afero",
+      "careers_url": "https://jobs.lever.co/afero",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 5 jobs at probe)"
+    },
+    {
+      "name": "Affinidi",
+      "careers_url": "https://job-boards.greenhouse.io/affinidi",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 2 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/affinidi/jobs"
+    },
+    {
+      "name": "Affinitiv",
+      "careers_url": "https://job-boards.greenhouse.io/affinitiv",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 2 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/affinitiv/jobs"
+    },
+    {
+      "name": "Affirm",
+      "careers_url": "https://job-boards.greenhouse.io/affirm",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 209 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/affirm/jobs"
+    },
+    {
+      "name": "Affle",
+      "careers_url": "https://job-boards.greenhouse.io/affle",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 1 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/affle/jobs"
+    },
+    {
+      "name": "Afp",
+      "careers_url": "https://afp.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 1 jobs at probe)"
+    },
+    {
+      "name": "Afresh",
+      "careers_url": "https://job-boards.greenhouse.io/afresh",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 12 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/afresh/jobs"
+    },
+    {
+      "name": "Afry",
+      "careers_url": "https://careers.smartrecruiters.com/afry",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1169 jobs at probe)"
+    },
+    {
+      "name": "Afterquery",
+      "careers_url": "https://jobs.ashbyhq.com/afterquery",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 41 jobs at probe)"
+    },
+    {
+      "name": "Aftership",
+      "careers_url": "https://job-boards.greenhouse.io/aftership",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 8 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/aftership/jobs"
+    },
+    {
+      "name": "Ag1",
+      "careers_url": "https://job-boards.greenhouse.io/ag1",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 10 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/ag1/jobs"
+    },
+    {
+      "name": "Agbo",
+      "careers_url": "https://agbo.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 9 jobs at probe)"
+    },
+    {
+      "name": "Agentio",
+      "careers_url": "https://jobs.ashbyhq.com/agentio",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 33 jobs at probe)"
+    },
+    {
+      "name": "Agero",
+      "careers_url": "https://job-boards.greenhouse.io/agero",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 17 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/agero/jobs"
+    },
+    {
+      "name": "Agi",
+      "careers_url": "https://agi.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 3 jobs at probe)"
+    },
+    {
+      "name": "Agerpoint",
+      "careers_url": "https://jobs.lever.co/Agerpoint",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; lever; 1 jobs)",
+      "provider": "lever"
+    },
+    {
+      "name": "Agibank",
+      "careers_url": "https://job-boards.greenhouse.io/agibank",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 77 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/agibank/jobs"
+    },
+    {
+      "name": "Agicap",
+      "careers_url": "https://jobs.lever.co/agicap",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 27 jobs at probe)"
+    },
+    {
+      "name": "Agile Defense",
+      "careers_url": "https://jobs.lever.co/agile-defense",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 161 jobs at probe)"
+    },
+    {
+      "name": "Agileengine",
+      "careers_url": "https://careers.smartrecruiters.com/agileengine",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Agilisys",
+      "careers_url": "https://job-boards.greenhouse.io/agilisys",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 2 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/agilisys/jobs"
+    },
+    {
+      "name": "Agiloft",
+      "careers_url": "https://jobs.lever.co/agiloft",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 16 jobs at probe)"
+    },
+    {
+      "name": "Agilysys",
+      "careers_url": "https://job-boards.greenhouse.io/agilysys",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 16 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/agilysys/jobs"
+    },
+    {
+      "name": "Agoda",
+      "careers_url": "https://job-boards.greenhouse.io/agoda",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 299 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/agoda/jobs"
+    },
+    {
+      "name": "Agora",
+      "careers_url": "https://ats.rippling.com/agora/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 16 jobs at probe)"
+    },
+    {
+      "name": "Aha",
+      "careers_url": "https://join.com/companies/aha",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (join; 3 jobs at probe)"
+    },
+    {
+      "name": "Aicadium",
+      "careers_url": "https://aicadium.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 1 jobs at probe)"
+    },
+    {
+      "name": "Aicrete",
+      "careers_url": "https://jobs.lever.co/aicrete",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 3 jobs at probe)"
+    },
+    {
+      "name": "Aida",
+      "careers_url": "https://jobs.ashbyhq.com/aida",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 3 jobs at probe)"
+    },
+    {
+      "name": "Aidkit",
+      "careers_url": "https://jobs.ashbyhq.com/aidkit",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 1 jobs at probe)"
+    },
+    {
+      "name": "Aiedu",
+      "careers_url": "https://job-boards.greenhouse.io/aiedu",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 2 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/aiedu/jobs"
+    },
+    {
+      "name": "Aifi",
+      "careers_url": "https://jobs.lever.co/aifi",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 2 jobs at probe)"
+    },
+    {
+      "name": "Aim",
+      "careers_url": "https://jobs.ashbyhq.com/aim",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 23 jobs at probe)"
+    },
+    {
+      "name": "Aimms",
+      "careers_url": "https://aimms.recruitee.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (recruitee; 2 jobs at probe)"
+    },
+    {
+      "name": "Aimpoint Digital",
+      "careers_url": "https://aimpoint-digital.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 14 jobs at probe)"
+    },
+    {
+      "name": "Aig",
+      "careers_url": "https://aig.wd1.myworkdayjobs.com/aig",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-workday; workday; 20 jobs)",
+      "provider": "workday"
+    },
+    {
+      "name": "Air",
+      "careers_url": "https://job-boards.greenhouse.io/air",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 39 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/air/jobs"
+    },
+    {
+      "name": "Airalo",
+      "careers_url": "https://jobs.lever.co/airalo",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 7 jobs at probe)"
+    },
+    {
+      "name": "Airbnb",
+      "careers_url": "https://job-boards.greenhouse.io/airbnb",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 198 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/airbnb/jobs"
+    },
+    {
+      "name": "Airbyte",
+      "careers_url": "https://jobs.ashbyhq.com/airbyte",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 10 jobs at probe)"
+    },
+    {
+      "name": "Aircapture",
+      "careers_url": "https://job-boards.greenhouse.io/aircapture",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 6 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/aircapture/jobs"
+    },
+    {
+      "name": "Airgarage",
+      "careers_url": "https://jobs.ashbyhq.com/airgarage",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 27 jobs at probe)"
+    },
+    {
+      "name": "Airmo",
+      "careers_url": "https://airmo.jobs.personio.com/",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; personio; 8 jobs)",
+      "provider": "personio"
+    },
+    {
+      "name": "Airops",
+      "careers_url": "https://jobs.ashbyhq.com/airops",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 1 jobs at probe)"
+    },
+    {
+      "name": "Airship",
+      "careers_url": "https://job-boards.greenhouse.io/airship",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 3 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/airship/jobs"
+    },
+    {
+      "name": "Airslate",
+      "careers_url": "https://jobs.lever.co/airslate",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 14 jobs at probe)"
+    },
+    {
+      "name": "Airspace",
+      "careers_url": "https://job-boards.greenhouse.io/airspace",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 27 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/airspace/jobs"
+    },
+    {
+      "name": "Airswift",
+      "careers_url": "https://careers.smartrecruiters.com/airswift",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Airtable",
+      "careers_url": "https://job-boards.greenhouse.io/airtable",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 11 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/airtable/jobs"
+    },
+    {
+      "name": "Airtasker",
+      "careers_url": "https://jobs.ashbyhq.com/airtasker",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 5 jobs at probe)"
+    },
+    {
+      "name": "Airwallex",
+      "careers_url": "https://jobs.ashbyhq.com/airwallex",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 525 jobs at probe)"
+    },
+    {
+      "name": "Airworks",
+      "careers_url": "https://airworks.recruitee.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (recruitee; 4 jobs at probe)"
+    },
+    {
+      "name": "Aisi",
+      "careers_url": "https://job-boards.greenhouse.io/aisi",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 11 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/aisi/jobs"
+    },
+    {
+      "name": "Aiwyn",
+      "careers_url": "https://jobs.ashbyhq.com/aiwyn",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 3 jobs at probe)"
+    },
+    {
+      "name": "Aizon",
+      "careers_url": "https://jobs.lever.co/aizon",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 2 jobs at probe)"
+    },
+    {
+      "name": "Ajua",
+      "careers_url": "https://careers.smartrecruiters.com/ajua",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 9 jobs at probe)"
+    },
+    {
+      "name": "Akasa",
+      "careers_url": "https://jobs.ashbyhq.com/akasa",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 10 jobs at probe)"
+    },
+    {
+      "name": "Akash Network",
+      "careers_url": "https://jobs.ashbyhq.com/akash-network",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 3 jobs at probe)"
+    },
+    {
+      "name": "Akko",
+      "careers_url": "https://job-boards.greenhouse.io/akko",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 8 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/akko/jobs"
+    },
+    {
+      "name": "Akqa",
+      "careers_url": "https://job-boards.greenhouse.io/akqa",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 57 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/akqa/jobs"
+    },
+    {
+      "name": "Akuity",
+      "careers_url": "https://job-boards.greenhouse.io/akuity",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 10 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/akuity/jobs"
+    },
+    {
+      "name": "Akur8",
+      "careers_url": "https://jobs.ashbyhq.com/akur8",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 16 jobs at probe)"
+    },
+    {
+      "name": "Alabaster",
+      "careers_url": "https://job-boards.greenhouse.io/alabaster",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 1 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/alabaster/jobs"
+    },
+    {
+      "name": "Alan",
+      "careers_url": "https://jobs.ashbyhq.com/alan",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 117 jobs at probe)"
+    },
+    {
+      "name": "Alarmcom",
+      "careers_url": "https://job-boards.greenhouse.io/alarmcom",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 93 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/alarmcom/jobs"
+    },
+    {
+      "name": "Alayacare",
+      "careers_url": "https://job-boards.greenhouse.io/alayacare",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 24 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/alayacare/jobs"
+    },
+    {
+      "name": "Albemarle",
+      "careers_url": "https://albemarle.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 1 jobs at probe)"
+    },
+    {
+      "name": "Alchemer",
+      "careers_url": "https://job-boards.greenhouse.io/alchemer",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 8 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/alchemer/jobs"
+    },
+    {
+      "name": "Alchemy",
+      "careers_url": "https://jobs.ashbyhq.com/alchemy",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 14 jobs at probe)"
+    },
+    {
+      "name": "Alcumus",
+      "careers_url": "https://alcumus.pinpointhq.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (pinpoint; 69 jobs at probe)"
+    },
+    {
+      "name": "Alec",
+      "careers_url": "https://alec.pinpointhq.com",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (pinpoint; 2 jobs at probe)"
+    },
+    {
+      "name": "Alector",
+      "careers_url": "https://jobs.ashbyhq.com/alector",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 3 jobs at probe)"
+    },
+    {
+      "name": "Aledade",
+      "careers_url": "https://jobs.lever.co/aledade",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (lever; 71 jobs at probe)"
+    },
+    {
+      "name": "Alembic",
+      "careers_url": "https://jobs.ashbyhq.com/alembic",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 13 jobs at probe)"
+    },
+    {
+      "name": "Aleph",
+      "careers_url": "https://jobs.ashbyhq.com/aleph",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 23 jobs at probe)"
+    },
+    {
+      "name": "Alertmedia",
+      "careers_url": "https://job-boards.greenhouse.io/alertmedia",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 25 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/alertmedia/jobs"
+    },
+    {
+      "name": "Alethea",
+      "careers_url": "https://job-boards.greenhouse.io/alethea",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 3 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/alethea/jobs"
+    },
+    {
+      "name": "Alfred",
+      "careers_url": "https://ats.rippling.com/alfred/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 23 jobs at probe)"
+    },
+    {
+      "name": "Algolia",
+      "careers_url": "https://job-boards.greenhouse.io/algolia",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 19 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/algolia/jobs"
+    },
+    {
+      "name": "Aligned",
+      "careers_url": "https://job-boards.greenhouse.io/aligned",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 4 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/aligned/jobs"
+    },
+    {
+      "name": "Alignable",
+      "careers_url": "https://jobs.lever.co/Alignable/3ef92d81-85b8-4f25-b95b-2956ce6755e2",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; lever; 3 jobs)",
+      "provider": "lever"
+    },
+    {
+      "name": "Alignops",
+      "careers_url": "https://alignops.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 6 jobs at probe)"
+    },
+    {
+      "name": "Aline",
+      "careers_url": "https://aline.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 3 jobs at probe)"
+    },
+    {
+      "name": "Alivia Analytics",
+      "careers_url": "https://jobs.ashbyhq.com/alivia-analytics",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 9 jobs at probe)"
+    },
+    {
+      "name": "Alixpartners",
+      "careers_url": "https://job-boards.greenhouse.io/alixpartners",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 150 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/alixpartners/jobs"
+    },
+    {
+      "name": "Alkira",
+      "careers_url": "https://alkira.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 51 jobs at probe)"
+    },
+    {
+      "name": "Alkymi",
+      "careers_url": "https://alkymi.bamboohr.com/careers",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (bamboohr; 1 jobs at probe)"
+    },
+    {
+      "name": "All About Kids",
+      "careers_url": "https://all-about-kids.breezy.hr",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (breezy; 1 jobs at probe)"
+    },
+    {
+      "name": "Allego",
+      "careers_url": "https://job-boards.greenhouse.io/allego",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (greenhouse; 14 jobs at probe)",
+      "api": "https://boards-api.greenhouse.io/v1/boards/allego/jobs"
+    },
+    {
+      "name": "Allegro",
+      "careers_url": "https://careers.smartrecruiters.com/allegro",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (smartrecruiters; 1 jobs at probe)"
+    },
+    {
+      "name": "Allen Control Systems",
+      "careers_url": "https://jobs.ashbyhq.com/allen-control-systems",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (ashby; 15 jobs at probe)"
+    },
+    {
+      "name": "Alleyoop",
+      "careers_url": "https://ats.rippling.com/alleyoop/jobs",
+      "enabled": true,
+      "notes": "levels-fyi batch discover (rippling; 1 jobs at probe)"
+    },
+    {
+      "name": "Allete",
+      "careers_url": "https://phg.tbe.taleo.net/phg04/ats/careers/v2/jobSearch?cws=43&org=ALLETE",
+      "enabled": true,
+      "notes": "levels-fyi deep discover (deep-link; taleobe; 10 jobs)",
+      "provider": "taleobe"
+    }
+  ]
+}
