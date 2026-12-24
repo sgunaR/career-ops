@@ -360,16 +360,18 @@ async function main() {
     },
   });
 
+  /** Boards that threw: reported at the end, after the other boards' results are saved. */
+  const failedBoards = [];
   try {
-    for (const board of boards) {
+    const scanBoard = async (board) => {
       if (PLANNED_BOARDS.includes(board) && !IMPLEMENTED_BOARDS.includes(board)) {
         console.log(`⏳ skip ${board} — scraper not built yet`);
-        continue;
+        return;
       }
       const scraper = getScraper(board, config);
       if (!scraper) {
         console.warn(`Unknown board: ${board}`);
-        continue;
+        return;
       }
       boardsRun++;
 
@@ -635,6 +637,17 @@ async function main() {
         filteredExperience = ctx.filteredExperience;
         duplicates = ctx.duplicates;
       }
+    };
+
+    for (const board of boards) {
+      try {
+        await scanBoard(board);
+      } catch (err) {
+        // Results are written once, after every board: one broken scraper must not drop the rest.
+        scrapeErrors++;
+        failedBoards.push(board);
+        console.error(`\n❌ ${board} failed, continuing with the other boards:`, err);
+      }
     }
   } finally {
     try {
@@ -726,7 +739,10 @@ async function main() {
     console.log('→ Review data/pipeline.md, then /career-ops pipeline for shortlisted URLs only.');
   }
 
-  process.exit(0);
+  if (failedBoards.length) {
+    console.error(`\n❌ Boards that failed: ${failedBoards.join(', ')} (results from the other boards were kept)`);
+  }
+  process.exit(failedBoards.length ? 1 : 0);
 }
 
 main().catch(async (err) => {
