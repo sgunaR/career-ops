@@ -162,6 +162,19 @@ Browser: real **Chrome** (falls back to Edge, then the bundled Chromium). Akamai
 
 Adapted from sibling repo `job-hunt-ai` (Naukri/LinkedIn Playwright scrapers) plus Hirist/Foundit/Indeed patterns.
 
+## Daily schedule (macOS)
+
+```bash
+bash local/india-scan/install-schedule.sh                # every day at 20:30
+bash local/india-scan/install-schedule.sh --time 19:00   # another time
+bash local/india-scan/scheduled-scan.sh --status         # last scan, and whether one is due
+bash local/india-scan/install-schedule.sh --uninstall
+```
+
+Runs all boards with `--max-pages 5` in a normal Chrome window (several boards block headless). The Mac must be
+on, logged in and with the lid open. A slot missed while asleep runs on wake; one missed while shut down runs at
+the next login. The job is installed per machine. Logs: `local/logs/scheduled-scan-*.log`.
+
 ## Daily workflow
 
 See **`docs/portal-expansion-plan.md` §7** for the full install → login → remote → India → UI → pipeline path.
