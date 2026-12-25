@@ -23,6 +23,8 @@
 
   Profile dir: `local/india-scan/.browser-data` (same as `node local/india-scan/run.mjs --login <board>`). Needs headed Chrome + `all` permissions when the sandbox blocks the channel. One process at a time — never parallelize workers against that shared profile (Playwright lock + cookie contamination). After JD text is on disk, evaluation of *already-extracted* JDs may still fan out in parallel. Only leave `[!]` if extract-jd reports `blocked: true`, login wall, or empty JD after a real profile attempt. Re-login when needed: `node local/india-scan/run.mjs --login naukri` (etc.).
 
+- **Applying never uses the scan profile (2026-12-25):** `local/india-scan/.browser-data` is for scanning and JD extraction only. The web app's Apply button opens a blank browser each time.
+
 - **No-CLI-login fallback for bulk pipeline processing (2026-09-27, amended 2026-10-31):** I don't run `claude login`, so `batch/batch-runner.sh` is not available. For large inbox waves: (1) **sequentially** run `extract-jd.mjs` over Indian-board / login-walled Pending URLs using the saved profile above; (2) cheap title/YOE pre-screen; (3) then dispatch parallel Agent subagents **only on URLs that already have JD text** (or open ATS boards that don't need the profile). Those eval workers may use WebFetch for employer/ATS corroboration and must mark `**Verification:** unconfirmed (parallel subagent, …)` when they skip live browser liveness — but they must **not** re-open the india-scan profile. Trigger phrase still works: **"Process the pipeline inbox using parallel subagents (no CLI login available)."**
 
 ## Custom Workflows
