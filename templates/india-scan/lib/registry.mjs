@@ -39,3 +39,44 @@ export function getScraper(name, config) {
   if (name === 'peerlist') return createPeerlistScraper(config);
   return null;
 }
+
+/**
+ * What "remote, anywhere in India" is called on each board (checked live 2026-12-25).
+ * Not listed: cutshort (its profile feed has no city limit), peerlist (already India-wide)
+ * and foundit (no working remote facet found).
+ */
+const REMOTE_INDIA_OVERRIDES = {
+  naukri: { naukri_location: 'India', naukri_remote_only: true },
+  linkedin: { linkedin_locations: ['India'], linkedin_remote_only: true },
+  instahyre: { instahyre_location: 'Work From Home' },
+  hirist: { hirist_location: 'Remote' },
+  'indeed-india': { indeed_location: 'Remote' },
+};
+
+/**
+ * Scraper for the extra India-wide remote search, or null when it is off or unsupported.
+ * @param {string} name
+ * @param {ReturnType<import('./config.mjs').loadIndiaScanConfig>} config
+ * @returns {BaseScraper | null}
+ */
+export function getRemoteIndiaScraper(name, config) {
+  const overrides = config.remote_india ? REMOTE_INDIA_OVERRIDES[name] : null;
+  return overrides ? getScraper(name, { ...config, ...overrides }) : null;
+}
+
+/**
+ * City results plus the remote results they do not already contain. A remote row is labelled
+ * "Remote (…)", since boards often print only the office city, which the location filter drops.
+ */
+export function mergeRemoteJobs(cityJobs, remoteJobs) {
+  const seen = new Set(cityJobs.map((j) => j.url));
+  const extra = [];
+  for (const job of remoteJobs) {
+    if (!job.url || seen.has(job.url)) continue;
+    seen.add(job.url);
+    const place = String(job.location || '').trim();
+    const location = /\bremote\b/i.test(place) ? place : place ? `Remote (${place})` : 'Remote';
+    extra.push({ ...job, location });
+  }
+  return [...cityJobs, ...extra];
+}

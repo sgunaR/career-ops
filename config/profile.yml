@@ -10,6 +10,8 @@ candidate:
   # is an expected recruiting channel. Omit or leave blank if not applicable.
   wechat: ""
   location: "Hyderabad, Telangana, India"
+  # Read by scan.mjs experience_filter. Keep equal to target_roles.years_experience.
+  years_of_experience: 2.5
   linkedin: "linkedin.com/in/sgunaar"
   portfolio_url: "https://sguna.dev"
   github: "https://github.com/sgunaR"

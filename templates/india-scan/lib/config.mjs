@@ -18,6 +18,9 @@ export function loadIndiaScanConfig() {
   }
   const raw = yaml.load(readFileSync(CONFIG_PATH, 'utf8')) || {};
   return {
+    // Second, India-wide remote-only search next to each city search.
+    remote_india: Boolean(raw.remote_india),
+    remote_india_max_pages: Number(raw.remote_india_max_pages) > 0 ? Number(raw.remote_india_max_pages) : 1,
     boards: raw.boards ?? ['naukri', 'linkedin'],
     keywords: raw.keywords ?? [['backend engineer']],
     max_pages: Number(raw.max_pages) > 0 ? Number(raw.max_pages) : 2,

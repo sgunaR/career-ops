@@ -27,7 +27,7 @@
  */
 import { newPage, closeBrowser, openLoginPage, sleep } from './lib/browser.mjs';
 import { loadIndiaScanConfig } from './lib/config.mjs';
-import { getScraper, IMPLEMENTED_BOARDS, PLANNED_BOARDS } from './lib/registry.mjs';
+import { getRemoteIndiaScraper, getScraper, mergeRemoteJobs, IMPLEMENTED_BOARDS, PLANNED_BOARDS } from './lib/registry.mjs';
 import {
   buildFiltersFromPortals,
   filterJob,
@@ -373,6 +373,18 @@ async function main() {
         console.warn(`Unknown board: ${board}`);
         return;
       }
+      const remoteScraper = getRemoteIndiaScraper(board, config);
+      /**
+       * City search, then the India-wide remote one. A city search that failed (blocked,
+       * rate-limited) is not followed by more requests to the same board.
+       */
+      const withRemote = async (search) => {
+        const city = await search(scraper, maxPages);
+        if (!remoteScraper || city.errors?.length) return city;
+        console.log(`  + India-wide remote`);
+        const remote = await search(remoteScraper, Math.min(maxPages, config.remote_india_max_pages));
+        return { jobs: mergeRemoteJobs(city.jobs, remote.jobs), errors: remote.errors };
+      };
       boardsRun++;
 
       const instahyreDeferYoe =
@@ -503,10 +515,10 @@ async function main() {
           const dedup = new Map();
           for (const cat of cats) {
             console.log(`\n━━ hirist | category: ${cat} ━━`);
-            const { jobs, errors } = await scraper.scrapeCategory(page, cat, {
-              maxPages,
+            const { jobs, errors } = await withRemote((s, pages) => s.scrapeCategory(page, cat, {
+              maxPages: pages,
               requestDelayMs: config.request_delay_ms,
-            });
+            }));
             for (const j of jobs) {
               if (j.url) dedup.set(j.url, j);
             }
@@ -570,12 +582,12 @@ async function main() {
       } else for (const kwGroup of config.keywords) {
         const keywords = Array.isArray(kwGroup) ? kwGroup : [kwGroup];
         console.log(`\n━━ ${board} | ${keywords.join(' ')} | pages≤${maxPages} ━━`);
-        const { jobs, errors } = await scraper.scrapeSearch(page, {
+        const { jobs, errors } = await withRemote((s, pages) => s.scrapeSearch(page, {
           keywords,
-          maxPages,
+          maxPages: pages,
           requestDelayMs: config.request_delay_ms,
           fetchInstahyreYoe: instahyreDeferYoe ? false : undefined,
-        });
+        }));
         if (errors.length) {
           scrapeErrors += errors.length;
           console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);

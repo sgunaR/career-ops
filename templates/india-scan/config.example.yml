@@ -79,3 +79,8 @@ request_delay_ms: 2500
 
 # Max new URLs per run. 0 or omit = no cap. Set a positive number to limit round-robin intake.
 max_new_offers: 0
+
+# Also run an India-wide, remote-only search next to each city search
+# (naukri, linkedin, instahyre, hirist, indeed-india). Roughly doubles requests on those boards.
+remote_india: false
+remote_india_max_pages: 1

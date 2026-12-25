@@ -8,10 +8,11 @@ class NaukriScraper extends BaseScraper {
     return '.srp-jobtuple-wrapper, .jobTuple, article.jobTuple';
   }
 
-  /** @param {{ location?: string }} [opts] */
+  /** @param {{ location?: string, remoteOnly?: boolean }} [opts] */
   constructor(opts = {}) {
     super();
     const loc = String(opts.location || '').trim();
+    this.remoteOnly = Boolean(opts.remoteOnly);
     // blank / "India" = all India; a city uses Naukri's own /<role>-jobs-in-<city> page
     this.city = /^(india|all|any)?$/i.test(loc) ? '' : loc.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
@@ -21,7 +22,8 @@ class NaukriScraper extends BaseScraper {
     const base = `${this.baseUrl}/${query}-jobs${this.city ? `-in-${this.city}` : ''}`;
     // jobAge=1 = Freshness "1 day" on Naukri's own search UI.
     const path = pageNum === 1 ? base : `${base}-${pageNum}`;
-    return `${path}?jobAge=1`;
+    // wfhType=2 = Work mode "Remote".
+    return `${path}?jobAge=1${this.remoteOnly ? '&wfhType=2' : ''}`;
   }
 
   async isLoggedIn(page) {
@@ -73,7 +75,7 @@ class NaukriScraper extends BaseScraper {
 }
 
 export function createNaukriScraper(config = {}) {
-  return new NaukriScraper({ location: config.naukri_location });
+  return new NaukriScraper({ location: config.naukri_location, remoteOnly: config.naukri_remote_only });
 }
 
 export const naukriScraper = createNaukriScraper();
