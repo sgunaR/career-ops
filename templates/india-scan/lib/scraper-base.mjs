@@ -1,4 +1,5 @@
 import { jitteredDelay, sleep } from './browser.mjs';
+import { createPageStop } from './page-stop.mjs';
 import { parseRelativeAge } from './dates.mjs';
 
 /**
@@ -30,6 +31,11 @@ export class BaseScraper {
     return false;
   }
 
+  /** Later pages; a board whose first page redirects can build them from where it landed. */
+  buildNextPageUrl(keywords, pageNum, _firstPageUrl) {
+    return this.buildSearchUrl(keywords, pageNum);
+  }
+
   /**
    * @param {import('playwright').Page} page
    * @param {{ keywords: string[], maxPages: number, requestDelayMs?: number }} options
@@ -38,10 +44,17 @@ export class BaseScraper {
     /** @type {Array<{ source: string, url: string, title: string, company?: string, location?: string, salary?: string }>} */
     const jobs = [];
     const errors = [];
+    const stopAfter = createPageStop({ isKnown: options.isKnown });
+    /** Where page 1 really ended up, after any redirect. */
+    let firstPageUrl = '';
 
     for (let pageNum = 1; pageNum <= options.maxPages; pageNum++) {
       try {
-        const searchUrl = this.buildSearchUrl(options.keywords, pageNum);
+        const pageStart = jobs.length;
+        const searchUrl =
+          pageNum === 1
+            ? this.buildSearchUrl(options.keywords, 1)
+            : this.buildNextPageUrl(options.keywords, pageNum, firstPageUrl);
         console.log(`[${this.name}] page ${pageNum}: ${searchUrl}`);
         await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
         await sleep(2000);
@@ -53,6 +66,7 @@ export class BaseScraper {
           break;
         }
 
+        if (pageNum === 1) firstPageUrl = page.url();
         const cards = await page.$$(this.getJobListSelector());
         console.log(`[${this.name}] ${cards.length} cards`);
 
@@ -77,6 +91,12 @@ export class BaseScraper {
           } catch (err) {
             errors.push(`card ${i + 1}: ${err.message}`);
           }
+        }
+
+        const stopReason = stopAfter(jobs.slice(pageStart).map((j) => j.url));
+        if (stopReason) {
+          console.log(`[${this.name}] stop after page ${pageNum}: ${stopReason}`);
+          break;
         }
 
         const delay = jitteredDelay(options.requestDelayMs ?? 2500);

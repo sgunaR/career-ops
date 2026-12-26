@@ -25,7 +25,8 @@
  *   # Several boards (comma list)
  *   node local/india-scan/run.mjs --boards naukri,foundit,indeed-india --max-pages 2
  */
-import { newPage, closeBrowser, openLoginPage, sleep } from './lib/browser.mjs';
+import { getBrowserContext, newPage, closeBrowser, openLoginPage, sleep } from './lib/browser.mjs';
+import { createLock, isBlockedResult, runLimited } from './lib/page-stop.mjs';
 import { loadIndiaScanConfig } from './lib/config.mjs';
 import { getRemoteIndiaScraper, getScraper, mergeRemoteJobs, IMPLEMENTED_BOARDS, PLANNED_BOARDS } from './lib/registry.mjs';
 import {
@@ -34,6 +35,7 @@ import {
   experienceLabelForJob,
   appendOffers,
   loadInboxDedupForWriters,
+  loadKnownUrls,
   inboxDuplicateReason,
   inboxAdmit,
   recordScanHistory,
@@ -43,6 +45,7 @@ import {
 } from './lib/pipeline.mjs';
 import {
   clearInstahyreWorkexCache,
+  instahyreJobIdFromUrl,
   enrichInstahyreJobsWithWorkex,
   enrichInstahyreJobsFromDetailPage,
 } from '../../lib/instahyre-public-job.mjs';
@@ -315,55 +318,46 @@ async function main() {
   const toAdd = [];
   /** New offers per board, in scrape order: the cap is shared out fairly after every board ran. */
   const perBoard = new Map();
-  const page = await newPage({ headless: config.headless });
+  /** Every job seen in earlier runs or by an earlier search of this one: paging stops among these. */
+  const { knownUrls, urlKey } = await loadKnownUrls();
+  const isKnown = (url) => knownUrls.has(urlKey(url));
+  // Open the one shared browser first: boards then only add tabs to it.
+  await getBrowserContext({ headless: config.headless });
   clearInstahyreWorkexCache();
 
-  const ingestCtx = () => ({
-    filters,
-    dedup,
-    perBoard,
-    historyBuckets,
-    filteredTitle,
-    filteredLocation,
-    filteredAge,
-    filteredExperience,
-    duplicates,
-    get filteredTitle() {
-      return filteredTitle;
-    },
-    set filteredTitle(v) {
-      filteredTitle = v;
-    },
-    get filteredLocation() {
-      return filteredLocation;
-    },
-    set filteredLocation(v) {
-      filteredLocation = v;
-    },
-    get filteredAge() {
-      return filteredAge;
-    },
-    set filteredAge(v) {
-      filteredAge = v;
-    },
-    get filteredExperience() {
-      return filteredExperience;
-    },
-    set filteredExperience(v) {
-      filteredExperience = v;
-    },
-    get duplicates() {
-      return duplicates;
-    },
-    set duplicates(v) {
-      duplicates = v;
-    },
-  });
+  /** Boards overlap, but duplicate checks and these counters must see one batch at a time. */
+  const lock = createLock();
+  const ingest = (board, jobs) =>
+    lock(async () => {
+      const ctx = {
+        board,
+        filters,
+        dedup,
+        perBoard,
+        historyBuckets,
+        filteredTitle: 0,
+        filteredLocation: 0,
+        filteredAge: 0,
+        filteredExperience: 0,
+        duplicates: 0,
+      };
+      await ingestScrapedJobs(jobs, ctx);
+      filteredTitle += ctx.filteredTitle;
+      filteredLocation += ctx.filteredLocation;
+      filteredAge += ctx.filteredAge;
+      filteredExperience += ctx.filteredExperience;
+      duplicates += ctx.duplicates;
+      for (const job of jobs) knownUrls.add(urlKey(job.url));
+    });
 
   /** Boards that threw: reported at the end, after the other boards' results are saved. */
   const failedBoards = [];
+  /** Boards given up part-way because they refused two searches in a row. */
+  const blockedBoards = [];
+  const boardMinutes = new Map();
+  const scanStarted = Date.now();
   try {
-    const scanBoard = async (board) => {
+    const scanBoard = async (board, page) => {
       if (PLANNED_BOARDS.includes(board) && !IMPLEMENTED_BOARDS.includes(board)) {
         console.log(`⏳ skip ${board} — scraper not built yet`);
         return;
@@ -386,6 +380,7 @@ async function main() {
         return { jobs: mergeRemoteJobs(city.jobs, remote.jobs), errors: remote.errors };
       };
       boardsRun++;
+      let refusals = 0;
 
       const instahyreDeferYoe =
         board === 'instahyre' && config.instahyre_fetch_yoe && Boolean(filters.experience?.enabled);
@@ -400,14 +395,7 @@ async function main() {
             console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
           }
           totalFound += jobs.length;
-          const ctx = ingestCtx();
-          ctx.board = board;
-          await ingestScrapedJobs(jobs, ctx);
-          filteredTitle = ctx.filteredTitle;
-          filteredLocation = ctx.filteredLocation;
-          filteredAge = ctx.filteredAge;
-          filteredExperience = ctx.filteredExperience;
-          duplicates = ctx.duplicates;
+          await ingest(board, jobs);
         };
         const useLazy = (config.cutshort_profile_scrape || 'lazy-scroll') === 'lazy-scroll';
         const scrollOpts = {
@@ -497,14 +485,7 @@ async function main() {
             console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
           }
           totalFound += jobs.length;
-          const ctx = ingestCtx();
-          ctx.board = board;
-          await ingestScrapedJobs(jobs, ctx);
-          filteredTitle = ctx.filteredTitle;
-          filteredLocation = ctx.filteredLocation;
-          filteredAge = ctx.filteredAge;
-          filteredExperience = ctx.filteredExperience;
-          duplicates = ctx.duplicates;
+          await ingest(board, jobs);
         };
         const cats = config.hirist_categories || [];
         if ((mode === 'categories' || mode === 'both') && cats.length) {
@@ -518,6 +499,7 @@ async function main() {
             const { jobs, errors } = await withRemote((s, pages) => s.scrapeCategory(page, cat, {
               maxPages: pages,
               requestDelayMs: config.request_delay_ms,
+              isKnown,
             }));
             for (const j of jobs) {
               if (j.url) dedup.set(j.url, j);
@@ -541,14 +523,7 @@ async function main() {
             console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
           }
           totalFound += jobs.length;
-          const ctx = ingestCtx();
-          ctx.board = board;
-          await ingestScrapedJobs(jobs, ctx);
-          filteredTitle = ctx.filteredTitle;
-          filteredLocation = ctx.filteredLocation;
-          filteredAge = ctx.filteredAge;
-          filteredExperience = ctx.filteredExperience;
-          duplicates = ctx.duplicates;
+          await ingest(board, jobs);
         };
         const roles = config.peerlist_categories || [];
         if ((mode === 'categories' || mode === 'both') && roles.length && scraper.scrapeRole) {
@@ -561,6 +536,8 @@ async function main() {
             console.log(`\n━━ peerlist | role: ${role} ━━`);
             const { jobs, errors } = await scraper.scrapeRole(page, role, {
               maxPages,
+              isKnown,
+              isTooOld: (postedAt) => !filters.age(postedAt),
               requestDelayMs: config.request_delay_ms,
             });
             for (const j of jobs) {
@@ -581,13 +558,16 @@ async function main() {
         /* category/role feeds handled above (cutshort / hirist / peerlist) */
       } else for (const kwGroup of config.keywords) {
         const keywords = Array.isArray(kwGroup) ? kwGroup : [kwGroup];
+        if (config.board_keyword_skip[board]?.includes(keywords.join(' ').toLowerCase())) continue;
         console.log(`\n━━ ${board} | ${keywords.join(' ')} | pages≤${maxPages} ━━`);
         const { jobs, errors } = await withRemote((s, pages) => s.scrapeSearch(page, {
           keywords,
           maxPages: pages,
           requestDelayMs: config.request_delay_ms,
           fetchInstahyreYoe: instahyreDeferYoe ? false : undefined,
+          isKnown,
         }));
+        refusals = isBlockedResult(errors) ? refusals + 1 : 0;
         if (errors.length) {
           scrapeErrors += errors.length;
           console.warn(`  warnings: ${errors.slice(0, 3).join('; ')}`);
@@ -599,34 +579,41 @@ async function main() {
             if (job.url) instahyreByUrl.set(job.url, job);
           }
         } else {
-          const ctx = ingestCtx();
-          ctx.board = board;
-          await ingestScrapedJobs(jobs, ctx);
-          filteredTitle = ctx.filteredTitle;
-          filteredLocation = ctx.filteredLocation;
-          filteredAge = ctx.filteredAge;
-          filteredExperience = ctx.filteredExperience;
-          duplicates = ctx.duplicates;
+          await ingest(board, jobs);
+        }
+        if (refusals >= 2) {
+          blockedBoards.push(board);
+          console.warn(`\n⏭️  ${board} refused two searches in a row — skipping its remaining keywords this run`);
+          break;
         }
       }
 
       if (instahyreByUrl && instahyreByUrl.size) {
         const uniqueJobs = [...instahyreByUrl.values()];
+        // One request per job: only for new jobs whose title and place already fit, newest (highest id) first.
+        const jobId = (j) => Number(instahyreJobIdFromUrl(j.url)) || 0;
+        const fitting = uniqueJobs
+          .filter(
+            (j) =>
+              !isKnown(j.url) && filters.title(j.title) && filters.location(j.location || '', j.url || '', j.title || ''),
+          )
+          .sort((a, b) => jobId(b) - jobId(a));
+        const lookup = fitting.slice(0, config.instahyre_yoe_max_lookups);
         console.log(
-          `\n[instahyre] YoE pass for ${uniqueJobs.size} unique job(s) (deduped across keywords)…`,
+          `\n[instahyre] YoE lookup for ${lookup.length} of ${fitting.length} new fitting job(s) (${uniqueJobs.length} unique)…`,
         );
-        await enrichInstahyreJobsWithWorkex(uniqueJobs, {
+        const answered = new Set();
+        await enrichInstahyreJobsWithWorkex(lookup, {
           concurrency: config.instahyre_yoe_concurrency,
           pauseMs: config.instahyre_yoe_pause_ms,
+          onAnswered: (job) => answered.add(job),
           onProgress: (done, total) => {
             if (done === total || done % 25 === 0) {
               console.log(`[instahyre] workex API ${done}/${total}`);
             }
           },
         });
-        let resolved = uniqueJobs.filter((j) => j.experienceText).length;
-        console.log(`[instahyre] workex API resolved: ${resolved}/${uniqueJobs.length}`);
-        const missing = uniqueJobs.filter((j) => !j.experienceText);
+        const missing = [...answered].filter((j) => !j.experienceText);
         if (missing.length && config.instahyre_yoe_page_fallback) {
           console.log(`[instahyre] reading YoE from job pages for ${missing.length} listing(s)…`);
           await enrichInstahyreJobsFromDetailPage(page, missing, {
@@ -637,36 +624,35 @@ async function main() {
               }
             },
           });
-          resolved = uniqueJobs.filter((j) => j.experienceText).length;
-          console.log(`[instahyre] workex total resolved: ${resolved}/${uniqueJobs.length}`);
         }
-        const ctx = ingestCtx();
-        ctx.board = board;
-        await ingestScrapedJobs(uniqueJobs, ctx);
-        filteredTitle = ctx.filteredTitle;
-        filteredLocation = ctx.filteredLocation;
-        filteredAge = ctx.filteredAge;
-        filteredExperience = ctx.filteredExperience;
-        duplicates = ctx.duplicates;
+        // Without an answer a job would count as "experience out" for good. Leave it unrecorded for the next scan.
+        const waiting = new Set(fitting.filter((j) => !answered.has(j)));
+        if (waiting.size) {
+          console.log(
+            `[instahyre] ${waiting.size} new job(s) left for the next scan (${answered.size < lookup.length ? 'Instahyre is refusing lookups for now' : 'lookup limit per scan'})`,
+          );
+        }
+        await ingest(board, uniqueJobs.filter((j) => !waiting.has(j)));
       }
     };
 
-    for (const board of boards) {
+    await runLimited(boards, config.parallel_boards, async (board) => {
+      const started = Date.now();
+      let page;
       try {
-        await scanBoard(board);
+        page = await newPage({ headless: config.headless });
+        await scanBoard(board, page);
       } catch (err) {
         // Results are written once, after every board: one broken scraper must not drop the rest.
         scrapeErrors++;
         failedBoards.push(board);
         console.error(`\n❌ ${board} failed, continuing with the other boards:`, err);
+      } finally {
+        await page?.close().catch(() => {});
+        boardMinutes.set(board, (Date.now() - started) / 60_000);
       }
-    }
+    });
   } finally {
-    try {
-      await page.close();
-    } catch {
-      /* ignore */
-    }
     await closeBrowser();
   }
 
@@ -674,7 +660,7 @@ async function main() {
   // use up the whole allowance and starve the ones after it. Each board's own queue is sorted
   // freshest-and-priority-first (portals.yml priority_posting_age_hours), so within the cap the
   // last-24h postings win a slot over the 24-48h ones before undated/older postings are reached.
-  const queues = await Promise.all([...perBoard.values()].map((q) => sortByFreshness([...q], filters)));
+  const queues = await Promise.all(boards.map((b) => perBoard.get(b) ?? []).map((q) => sortByFreshness([...q], filters)));
   const offerCap = config.max_new_offers;
   if (offerCap == null) {
     while (queues.some((q) => q.length)) {
@@ -694,6 +680,8 @@ async function main() {
   console.log(`India scan — ${new Date().toISOString().slice(0, 10)}`);
   console.log(`Boards run:            ${boardsRun} (${boards.join(', ')})`);
   console.log(`Max pages / keyword:   ${maxPages}`);
+  console.log(`Time taken:            ${((Date.now() - scanStarted) / 60_000).toFixed(1)} min (${[...boardMinutes].map(([b, m]) => `${b} ${m.toFixed(1)}`).join(', ')})`);
+  if (blockedBoards.length) console.log(`Cut short (refused):   ${blockedBoards.join(', ')}`);
   console.log(`Raw cards scraped:     ${totalFound}`);
   console.log(`Filtered (title):      ${filteredTitle}`);
   console.log(`Filtered (location):   ${filteredLocation}`);

@@ -1,6 +1,7 @@
 import { BaseScraper } from '../scraper-base.mjs';
 import { sleep, jitteredDelay } from '../browser.mjs';
 import { parseRelativeAge } from '../dates.mjs';
+import { createPageStop } from '../page-stop.mjs';
 
 /**
  * Peerlist role feeds: `/jobs/role/<slug>` with `?roleName=<slug>&page=N` (N≥2).
@@ -177,6 +178,9 @@ class PeerlistScraper extends BaseScraper {
     const slug = normalizePeerlistRoleSlug(roleSlug);
     let totalRows = 0;
     let droppedIndia = 0;
+    /** URLs still worth reading on: open to India, not seen before, not too old. */
+    const useful = new Set();
+    const stopAfter = createPageStop({ isKnown: options.isKnown && ((url) => !useful.has(url)) });
 
     for (let pageNum = 1; pageNum <= (options.maxPages || 1); pageNum++) {
       try {
@@ -201,6 +205,14 @@ class PeerlistScraper extends BaseScraper {
         const batch = this.rowsToJobs(rows, seen, { role: slug });
         droppedIndia += batch.dropped;
         jobs.push(...batch.jobs);
+        for (const j of batch.jobs) {
+          if (!options.isKnown?.(j.url) && !options.isTooOld?.(j.postedAt)) useful.add(j.url);
+        }
+        const stopReason = stopAfter(rows.map((r) => `${this.baseUrl}${r.href}`));
+        if (stopReason) {
+          console.log(`[${this.name}] stop after page ${pageNum}: ${stopReason}`);
+          break;
+        }
 
         const delay = jitteredDelay(options.requestDelayMs ?? 2500);
         if (delay) await sleep(delay);

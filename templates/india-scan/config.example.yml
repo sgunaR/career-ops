@@ -30,6 +30,7 @@ keywords:
   - - sap integration suite
 
 max_pages: 2   # default pages per keyword (override with --max-pages N; same idea as job-hunt-ai)
+parallel_boards: 8   # boards scanned at the same time, one browser tab each (1 = one after another)
 fetch_full_details: false
 # Instahyre: list cards omit YoE. When experience_filter is on, run.mjs dedupes all keywords, fetches
 # workex_min/max once per job (public API), then opens job pages for any still missing YoE.
@@ -81,6 +82,6 @@ request_delay_ms: 2500
 max_new_offers: 0
 
 # Also run an India-wide, remote-only search next to each city search
-# (naukri, linkedin, instahyre, hirist, indeed-india). Roughly doubles requests on those boards.
+# (naukri, instahyre, hirist, indeed-india; LinkedIn ignores its remote filter). Roughly doubles requests on those boards.
 remote_india: false
 remote_india_max_pages: 1

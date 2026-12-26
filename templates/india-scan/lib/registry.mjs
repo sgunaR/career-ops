@@ -42,12 +42,12 @@ export function getScraper(name, config) {
 
 /**
  * What "remote, anywhere in India" is called on each board (checked live 2026-12-25).
- * Not listed: cutshort (its profile feed has no city limit), peerlist (already India-wide)
- * and foundit (no working remote facet found).
+ * Not listed: cutshort (its profile feed has no city limit), peerlist (already India-wide),
+ * foundit (no working remote facet found) and linkedin (its logged-out listing endpoint ignores
+ * the f_WT workplace filter, so office jobs came back and were labelled remote; checked 2026-12-26).
  */
 const REMOTE_INDIA_OVERRIDES = {
   naukri: { naukri_location: 'India', naukri_remote_only: true },
-  linkedin: { linkedin_locations: ['India'], linkedin_remote_only: true },
   instahyre: { instahyre_location: 'Work From Home' },
   hirist: { hirist_location: 'Remote' },
   'indeed-india': { indeed_location: 'Remote' },

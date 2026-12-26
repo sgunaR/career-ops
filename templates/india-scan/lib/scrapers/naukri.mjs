@@ -26,6 +26,17 @@ class NaukriScraper extends BaseScraper {
     return `${path}?jobAge=1${this.remoteOnly ? '&wfhType=2' : ''}`;
   }
 
+  /**
+   * Naukri redirects "-in-hyderabad-2" to "-in-hyderabad-secunderabad", losing the page number and
+   * showing page 1 again. The number only counts on the address page 1 was redirected to.
+   */
+  buildNextPageUrl(keywords, pageNum, firstPageUrl) {
+    if (!/^https:\/\/www\.naukri\.com\/[^?]*-jobs/.test(firstPageUrl || '')) return this.buildSearchUrl(keywords, pageNum);
+    const url = new URL(firstPageUrl);
+    url.pathname += `-${pageNum}`;
+    return url.toString();
+  }
+
   async isLoggedIn(page) {
     const sels = ['.nI-gNb-drawer__icon', '.user-prof-icon', '.nI-gNb-sb__user', '.view-profile-wrapper', '.nI-gNb-sb__user-name'];
     for (const sel of sels) {

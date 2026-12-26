@@ -1,5 +1,7 @@
 import { BaseScraper } from '../scraper-base.mjs';
 import { sleep, jitteredDelay } from '../browser.mjs';
+import { createPageStop } from '../page-stop.mjs';
+import { splitInstahyreHeading } from '../company-title.mjs';
 import { enrichInstahyreJobsWithWorkex } from '../../../../lib/instahyre-public-job.mjs';
 
 /**
@@ -58,7 +60,7 @@ class InstahyreScraper extends BaseScraper {
 
   /** Job cards on the current page: real title / company / location, not the whole card text. */
   async readCards(page) {
-    return page.evaluate(() => {
+    const cards = await page.evaluate(() => {
       const out = [];
       const seen = new Set();
       for (const link of document.querySelectorAll('a[href*="/job-"]')) {
@@ -67,28 +69,27 @@ class InstahyreScraper extends BaseScraper {
         seen.add(href);
         const card = link.closest('.container') || link.parentElement;
         const txt = (sel) => card.querySelector(sel)?.innerText.replace(/\s+/g, ' ').trim() || '';
-        const company = txt('.employer-company-name');
-        let title = txt('h2.company-name') || txt('.employer-job-name');
-        if (company && title.startsWith(`${company} - `)) title = title.slice(company.length + 3);
+        const title = txt('h2.company-name') || txt('.employer-job-name');
         if (!title) continue;
         const body = (card?.innerText || '').replace(/\s+/g, ' ');
         const expM = body.match(/\b\d{1,2}\s*[-–]\s*\d{1,2}\s*years?\b|\b\d{1,2}\+?\s*years?\s+exp/i);
         out.push({
           url: href,
           title,
-          company,
-          location: txt('.employer-locations').replace(/^Job available in\s*/i, ''),
+          location: txt('.employer-chips-location').replace(/work from home/i, 'Remote (India)'),
           experienceText: expM ? expM[0] : undefined,
         });
       }
       return out;
     });
+    return cards.map((c) => ({ ...c, ...splitInstahyreHeading(c.title, c.url) }));
   }
 
   async scrapeSearch(page, options) {
     const jobs = [];
     const errors = [];
     const seen = new Set();
+    const stopAfter = createPageStop({ isKnown: options.isKnown });
 
     try {
       const searchUrl = this.buildSearchUrl(options.keywords, 1);
@@ -107,6 +108,10 @@ class InstahyreScraper extends BaseScraper {
         try {
           await page.waitForSelector('a[href*="/job-"]', { timeout: 15_000 });
         } catch {
+          // Its rate limit shows as this banner on an otherwise normal, empty page.
+          if (await page.getByText('Something went wrong. Please try again').first().isVisible().catch(() => false)) {
+            errors.push('Instahyre rate-limited — try again in about half an hour');
+          }
           console.log(`[${this.name}] no listings on page ${pageNum}`);
           break;
         }
@@ -118,10 +123,15 @@ class InstahyreScraper extends BaseScraper {
           jobs.push({ source: this.name, ...c });
         }
         if (pageNum === options.maxPages) break;
+        const stopReason = stopAfter(cards.map((c) => c.url));
+        if (stopReason) {
+          console.log(`[${this.name}] stop after page ${pageNum}: ${stopReason}`);
+          break;
+        }
 
         const firstBefore = cards[0]?.url;
-        // The pager is a plain <li ng-click="nextPage()">, hidden (class "hidden") on the last page.
-        const next = page.locator('li[ng-click="nextPage()"]:not(.hidden)').first();
+        // <li><a rel="next" ng-click="openPage(…)">; its <li> is hidden (class "hidden") on the last page.
+        const next = page.locator('li:not(.hidden) > a[rel="next"]').first();
         if (!(await next.count())) break;
         await next.scrollIntoViewIfNeeded().catch(() => {});
         await next.click().catch(() => {});

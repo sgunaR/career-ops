@@ -23,6 +23,15 @@ export function loadIndiaScanConfig() {
     remote_india_max_pages: Number(raw.remote_india_max_pages) > 0 ? Number(raw.remote_india_max_pages) : 1,
     boards: raw.boards ?? ['naukri', 'linkedin'],
     keywords: raw.keywords ?? [['backend engineer']],
+    // Boards scanned at the same time, one browser tab each. 1 = one after another.
+    parallel_boards: Number(raw.parallel_boards) >= 1 ? Math.floor(Number(raw.parallel_boards)) : 8,
+    /** Keywords a board never returns anything for: { board: [keyword, …] }. */
+    board_keyword_skip: Object.fromEntries(
+      Object.entries(raw.board_keyword_skip ?? {}).map(([b, list]) => [
+        b.toLowerCase(),
+        [].concat(list ?? []).map((k) => String(k).toLowerCase()),
+      ]),
+    ),
     max_pages: Number(raw.max_pages) > 0 ? Number(raw.max_pages) : 2,
     fetch_full_details: Boolean(raw.fetch_full_details),
     headless: Boolean(raw.headless),
@@ -113,6 +122,9 @@ export function loadIndiaScanConfig() {
       raw.instahyre_yoe_page_fallback !== undefined ? Boolean(raw.instahyre_yoe_page_fallback) : true,
     instahyre_yoe_concurrency:
       Number(raw.instahyre_yoe_concurrency) >= 1 ? Math.min(Number(raw.instahyre_yoe_concurrency), 4) : 2,
+    // Instahyre refuses lookups for about half an hour after several hundred; the rest wait for the next scan.
+    instahyre_yoe_max_lookups:
+      Number(raw.instahyre_yoe_max_lookups) >= 1 ? Math.floor(Number(raw.instahyre_yoe_max_lookups)) : 150,
     instahyre_yoe_pause_ms:
       Number(raw.instahyre_yoe_pause_ms) >= 0 ? Number(raw.instahyre_yoe_pause_ms) : 450,
   };

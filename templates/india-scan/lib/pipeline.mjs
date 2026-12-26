@@ -198,12 +198,35 @@ export async function loadInboxDedupForWriters() {
   return loadInboxDedupState(scan, config);
 }
 
+/**
+ * Keys of every job already in scan-history (kept, filtered or duplicate) or in the inbox: reading
+ * them again adds nothing, so scrapers stop paging once they reach only these.
+ */
+export async function loadKnownUrls() {
+  const scan = await getScan();
+  const urlKey = (url) => scan.seenJobKey(url || '');
+  const knownUrls = new Set((await loadInboxDedupForWriters()).seen);
+  if (existsSync(scan.SCAN_HISTORY_PATH)) {
+    for (const line of readFileSync(scan.SCAN_HISTORY_PATH, 'utf8').split('\n').slice(1)) {
+      const cells = line.split('\t');
+      const url = cells[0];
+      // "Too old" depended on the hour of that scan, so it does not make a job known.
+      if (url && cells[5] !== 'skipped_age') knownUrls.add(urlKey(url));
+    }
+  }
+  return { knownUrls, urlKey };
+}
+
+/** The board's own name stands in for a missing company: it says nothing about who is hiring. */
+const forDedup = (offer) =>
+  String(offer.company || '').toLowerCase() === String(offer.source || '').toLowerCase() ? { ...offer, company: '' } : offer;
+
 export async function inboxDuplicateReason(offer, dedup) {
   const scan = await getScan();
-  return inboxOfferDuplicateReason(offer, dedup, scan);
+  return inboxOfferDuplicateReason(forDedup(offer), dedup, scan);
 }
 
 export async function inboxAdmit(offer, dedup) {
   const scan = await getScan();
-  inboxAdmitOffer(offer, dedup, scan);
+  inboxAdmitOffer(forDedup(offer), dedup, scan);
 }

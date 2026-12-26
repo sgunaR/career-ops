@@ -1,5 +1,7 @@
 import { BaseScraper } from '../scraper-base.mjs';
 import { jitteredDelay, sleep } from '../browser.mjs';
+import { createPageStop } from '../page-stop.mjs';
+import { parseRelativeAge } from '../dates.mjs';
 
 /**
  * LinkedIn. The logged-in /jobs/search page is now a React app with obfuscated class names and
@@ -70,6 +72,8 @@ export class LinkedInScraper extends BaseScraper {
     const seen = new Set();
 
     for (const location of this.locations) {
+      // Results are not strictly newest-first, so judge by a full "page" (30 jobs), not one request.
+      const stopAfter = createPageStop({ isKnown: options.isKnown, knownPages: REQUESTS_PER_PAGE });
       for (let pageNum = 1; pageNum <= options.maxPages * REQUESTS_PER_PAGE; pageNum++) {
         try {
           const url = this.guestUrl(options.keywords, location, pageNum);
@@ -96,6 +100,7 @@ export class LinkedInScraper extends BaseScraper {
                 url: c.querySelector('a.base-card__full-link')?.href?.split('?')[0],
                 experienceText: metaExp?.[0] || expM?.[0] || undefined,
                 postedAtIso: c.querySelector('time')?.getAttribute('datetime'),
+                postedAtText: c.querySelector('time')?.textContent?.trim(),
               };
             }),
           );
@@ -105,7 +110,9 @@ export class LinkedInScraper extends BaseScraper {
           for (const c of cards) {
             if (!c.url || !c.title || seen.has(c.url)) continue;
             seen.add(c.url);
-            const postedAt = c.postedAtIso ? Date.parse(c.postedAtIso) : NaN;
+            // The date alone reads as midnight UTC, which made a job posted 4 hours ago look over a day
+            // old after 05:30 IST and dropped it; "4 hours ago" is exact enough.
+            const postedAt = parseRelativeAge(c.postedAtText) ?? Date.parse(c.postedAtIso || '');
             jobs.push({
               source: this.name,
               url: c.url,
@@ -115,6 +122,12 @@ export class LinkedInScraper extends BaseScraper {
               experienceText: c.experienceText,
               postedAt: Number.isFinite(postedAt) ? postedAt : undefined,
             });
+          }
+
+          const stopReason = stopAfter(cards.map((c) => c.url));
+          if (stopReason) {
+            console.log(`[${this.name}] stop after page ${pageNum}: ${stopReason}`);
+            break;
           }
         } catch (err) {
           errors.push(`${location} page ${pageNum}: ${err.message}`);

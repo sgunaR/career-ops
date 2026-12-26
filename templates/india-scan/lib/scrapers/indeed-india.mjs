@@ -1,5 +1,6 @@
 import { BaseScraper } from '../scraper-base.mjs';
 import { sleep, jitteredDelay } from '../browser.mjs';
+import { createPageStop } from '../page-stop.mjs';
 
 /**
  * Indeed India (in.indeed.com) — may show security checks; persistent session helps.
@@ -38,6 +39,7 @@ class IndeedIndiaScraper extends BaseScraper {
     const jobs = [];
     const errors = [];
     const seen = new Set();
+    const stopAfter = createPageStop({ isKnown: options.isKnown });
 
     for (let pageNum = 1; pageNum <= options.maxPages; pageNum++) {
       try {
@@ -121,6 +123,12 @@ class IndeedIndiaScraper extends BaseScraper {
             salary: j.salary,
             experienceText: j.experienceText,
           });
+        }
+
+        const stopReason = stopAfter(batch.map((j) => j.url));
+        if (stopReason) {
+          console.log(`[${this.name}] stop after page ${pageNum}: ${stopReason}`);
+          break;
         }
 
         const delay = jitteredDelay(options.requestDelayMs ?? 2500);

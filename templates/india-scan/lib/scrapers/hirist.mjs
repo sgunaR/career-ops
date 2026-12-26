@@ -1,5 +1,7 @@
 import { BaseScraper } from '../scraper-base.mjs';
 import { sleep, jitteredDelay } from '../browser.mjs';
+import { createPageStop } from '../page-stop.mjs';
+import { splitHiristHeading } from '../company-title.mjs';
 import { parseRelativeAge } from '../dates.mjs';
 import { hiristExpBandFromProfile } from '../../../../lib/card-years.mjs';
 import { loadIndiaExperienceFilter } from '../config.mjs';
@@ -120,6 +122,7 @@ class HiristScraper extends BaseScraper {
     const tagNote = options.note || 'listing';
     let droppedStale = 0;
     let droppedNoDate = 0;
+    const stopAfter = createPageStop({ isKnown: options.isKnown });
 
     for (let pageNum = 1; pageNum <= (options.maxPages || 1); pageNum++) {
       try {
@@ -134,7 +137,8 @@ class HiristScraper extends BaseScraper {
         console.log(`[${this.name}] ${batch.length} cards (${tagNote})`);
         if (!batch.length) break;
 
-        for (const j of batch) {
+        for (const card of batch) {
+          const j = card.company ? card : { ...card, ...splitHiristHeading(card.title) };
           let url = j.url.startsWith('http') ? j.url : `${this.baseUrl}${j.url}`;
           url = url.split('?')[0];
           if (seen.has(url) || !j.title) continue;
@@ -161,6 +165,12 @@ class HiristScraper extends BaseScraper {
             postedAt,
             hiristList: tagNote,
           });
+        }
+
+        const stopReason = stopAfter(batch.map((j) => j.url));
+        if (stopReason) {
+          console.log(`[${this.name}] stop after page ${pageNum}: ${stopReason}`);
+          break;
         }
 
         const delay = jitteredDelay(options.requestDelayMs ?? 2500);
@@ -209,7 +219,7 @@ class HiristScraper extends BaseScraper {
         const salary = card.querySelector("[data-testid='job_salary']")?.textContent?.trim();
         const company =
           card.querySelector("[data-testid='job_company'], [data-testid='company_name']")?.textContent?.trim() ||
-          card.querySelector('img[itemid]')?.getAttribute('alt') ||
+          card.querySelector('img[itemid]')?.getAttribute('alt')?.trim() ||
           undefined;
         const logo = card.querySelector('img[itemid]');
         const jid = logo?.getAttribute('itemid');
