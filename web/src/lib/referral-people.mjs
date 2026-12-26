@@ -19,7 +19,7 @@ const SEARCH_TIMEOUT_MS = 180_000;
 const STORE = path.join("data", "referral-people.json");
 
 /** @typedef {{ name: string, headline: string, location: string, current: string, linkedin: string, connected: boolean, why: string[], score: number, message: string, note: string }} ReferralPerson */
-/** @typedef {{ name: string, city: string, colleges: string[], employers: string[], pitch: import("./referral-message.mjs").ReferralPitch }} Candidate */
+/** @typedef {{ name: string, city: string, colleges: string[], employers: string[], note: string, pitch: import("./referral-message.mjs").ReferralPitch }} Candidate */
 
 // Words that may follow an employer's name and still mean the same employer.
 const TAIL = new Set("india pvt private ltd limited inc llc llp corp corporation co technologies technology solutions software labs global services consulting digital us usi research".split(" "));
@@ -113,9 +113,16 @@ export function rankPeople(cards, app, me, exclude = new Set()) {
 
 const firstName = (/** @type {string} */ name) => name.replace(/^(mr|ms|mrs|dr|er)\.?\s+/i, "").split(" ")[0];
 
+/** The candidate's own note for everyone, within LinkedIn's free limit of 200 characters. It names no job and asks for nothing.
+ * @param {string} name @param {Candidate} me */
+function connectionNote(name, me) {
+  const fill = (/** @type {string} */ template) => template.replaceAll("{first_name}", firstName(name));
+  const own = fill(me.note);
+  return own && own.length <= 200 ? own : fill(`Hi {first_name}, I'm ${me.name}. I came across your profile and would like to connect.`);
+}
+
 /**
- * The connection note (LinkedIn's free limit is 200 characters) carries no
- * referral ask. The message is for after they accept.
+ * The message is for after they accept the connection note.
  * @param {{ name: string, connected: boolean }} person
  * @param {{ company: string, role: string, status: string }} app
  * @param {{ me: Candidate, facts: { url: string, jobId: string, keywords: string[] } }} ctx
@@ -123,8 +130,6 @@ const firstName = (/** @type {string} */ name) => name.replace(/^(mr|ms|mrs|dr|e
 export function draftMessages(person, app, { me, facts }) {
   const company = employerName(app.company);
   const hi = `Hi ${firstName(person.name)}`;
-  const long = `${hi}, I'm ${me.name}${me.city ? ` from ${me.city}` : ""}. I'm interested in the ${app.role} role at ${company} and would like to connect.`;
-  const short = `${hi}, I'm ${me.name}. I'm interested in a role at ${company} and would like to connect.`;
   const applied = /^(applied|responded|assessment|interview)$/i.test(app.status);
   const hello = person.connected ? `${hi}, hope you're doing well.` : `${hi}, thanks for connecting.`;
   const message = referralMessage({
@@ -133,7 +138,7 @@ export function draftMessages(person, app, { me, facts }) {
     pitch: me.pitch,
     url: facts.url,
   });
-  return { note: person.connected ? "" : long.length <= 200 ? long : short.length <= 200 ? short : "", message };
+  return { note: person.connected ? "" : connectionNote(person.name, me), message };
 }
 
 const readText = (/** @type {string} */ file) => {
@@ -158,6 +163,7 @@ export function readCandidate(dataRoot) {
     city: String(profile.location?.city ?? "").trim(),
     colleges: under(/education/i),
     employers: under(/experience|employment/i),
+    note: String(profile.referral_message?.connection_note ?? "").trim(),
     pitch: {
       intro: String(profile.referral_message?.intro ?? "").trim(),
       portfolio: String(profile.candidate?.portfolio_url ?? "").trim(),

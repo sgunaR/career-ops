@@ -203,6 +203,8 @@ contact_preferences:
 # its numbers is not in cv.md, so change both together.
 
 referral_message:
+  # Sent with every connection request. Keep it under 200 characters.
+  connection_note: "Hi {first_name}, I'm Guna, a software engineer from Hyderabad. I came across your profile and would like to connect."
   intro: "about 2.5 years of experience and a B.Tech in Computer Science"
   points:
     - text: "Built a multi-agent AI code review engine that cut full-repository analysis from 15–20 minutes to 3–5 minutes"

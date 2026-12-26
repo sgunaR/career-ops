@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { backedPoints, pickPoints } from "../../src/lib/referral-message.mjs";
 import { draftMessages, manualSearches, parseCard, peopleSearches, rankPeople, reportFacts, sameEmployer, worksAt } from "../../src/lib/referral-people.mjs";
 
-const me = { name: "Asha Rao", city: "Pune", colleges: ["Northfield Engineering College"], employers: ["Initech"], pitch: { intro: "3 years of experience", portfolio: "https://asha.example", points: [{ text: "Cut build time 40%", tags: ["react"] }] } };
+const me = { name: "Asha Rao", city: "Pune", colleges: ["Northfield Engineering College"], employers: ["Initech"], note: "", pitch: { intro: "3 years of experience", portfolio: "https://asha.example", points: [{ text: "Cut build time 40%", tags: ["react"] }] } };
 const app = { company: "Acme & Company", role: "Full Stack Developer", location: "Gurugram, India", status: "Evaluated" };
 const card = (name, headline, location, current, extra = "") => `${name} \n • 3rd+\n\n${headline}\n\n${location}\n\nConnect\n\n${current ? `Current: ${current}` : ""}\n${extra}`;
 const row = (slug, text, search = "role") => ({ search, linkedin: `https://www.linkedin.com/in/${slug}`, text });
@@ -44,13 +44,15 @@ test("shared history and similar work rank first; recruiters, executives and oth
   assert.ok(got[0].why.includes("Also studied at Northfield Engineering College"));
 });
 
-test("the connection note fits 200 characters and never asks for the referral", () => {
+test("the connection note is the candidate's own, fits 200 characters and names no job", () => {
   const ctx = { me, facts: { url: "https://acme.example/jobs/1", jobId: "4411", keywords: ["React"] } };
-  for (const role of ["Developer", "Senior Associate ".repeat(12)]) {
-    const { note } = draftMessages({ name: "Ravi K", connected: false }, { ...app, role }, ctx);
-    assert.ok(note.length > 0 && note.length <= 200);
-    assert.doesNotMatch(note, /refer/i);
-  }
+  const note = (own) => draftMessages({ name: "Dr. Ravi K", connected: false }, app, { ...ctx, me: { ...me, note: own } }).note;
+  assert.equal(note("Hi {first_name}, I'm Asha."), "Hi Ravi, I'm Asha.");
+  for (const own of ["", "x".repeat(201)]) assert.equal(note(own), "Hi Ravi, I'm Asha Rao. I came across your profile and would like to connect.");
+});
+
+test("the message names the job and lists results", () => {
+  const ctx = { me, facts: { url: "https://acme.example/jobs/1", jobId: "4411", keywords: ["React"] } };
   const { message } = draftMessages({ name: "Ravi K", connected: false }, app, ctx);
   assert.equal(message, `Hi Ravi, thanks for connecting. I'm planning to apply for the Full Stack Developer role at Acme & Company (Job ID 4411). I have 3 years of experience, and I'd be grateful for a referral. My resume is attached.
 

@@ -549,6 +549,7 @@ cover_letter:
 # left out when any of its numbers is not in cv.md.
 #
 # referral_message:
+#   connection_note: "Hi {first_name}, I'm Asha, a software engineer from Pune. I came across your profile and would like to connect."
 #   intro: "4 years of experience and a B.Sc. in Computer Science"
 #   points:
 #     - text: "Built alerting for 1,000+ devices in production"
