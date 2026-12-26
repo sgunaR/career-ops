@@ -86,7 +86,7 @@ Portfolio: https://sguna.dev — offer in applications for full-stack, backend, 
 > "My expectation is in the ₹9–13 LPA CTC range for a mid-level role based in Hyderabad / India-remote. Happy to align once we've talked through scope and the full offer components."
 
 **Geographic / "Hyderabad discount" pushback:**
-> "I'm based in Hyderabad and open to remote, hybrid, or on-site. The work I ship — integration delivery, production AI services, cloud ownership — isn't priced by postal code. I'd rather align on scope and impact, then land total CTC in the ₹9–13L band."
+> "I'm based in Hyderabad and open to hybrid or remote. The work I ship — integration delivery, production AI services, cloud ownership — isn't priced by postal code. I'd rather align on scope and impact, then land total CTC in the ₹9–13L band."
 
 **When offered below the ₹9L floor:**
 > "I appreciate the offer. My walk-away for a full-time mid-level role is ₹9 LPA CTC, and I'm currently comparing opportunities in the ₹9–13L range. I'm genuinely interested in [company] because of [reason]. Can we get total compensation to at least ₹9L, ideally closer to ₹[target within band]?"
@@ -100,9 +100,12 @@ Portfolio: https://sguna.dev — offer in applications for full-stack, backend, 
 ## Your Location Policy
 
 **In forms:**
-- Based in Hyderabad, India (IST); open to remote, hybrid, or on-site based on fit
+- Based in Hyderabad, India (IST); open to hybrid (preferred) or remote; not office-only
 - Specify timezone overlap in free-text fields
 
 **In evaluations (scoring):**
 - Remote dimension for hybrid outside your country: score **3.0** (not 1.0)
 - Only score 1.0 if JD says "must be on-site 4-5 days/week, no exceptions"
+- Office-only anywhere, Hyderabad included: pre-screen skip (user, 2026-12-26). Hybrid is preferred; remote anywhere in India is fine
+- Work mode not stated: keep the job, but list "ask if it is hybrid" as the first check
+- Check the work mode in the posting itself; a scan label like "Remote (Bengaluru)" is not proof

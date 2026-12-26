@@ -84,7 +84,7 @@ compensation:
   target_range: "900000-1300000"    # Your target total comp (annual, 2026-09-27: corrected from a stale placeholder)
   currency: "INR"
   minimum: "900000"                # Walk-away number
-  location_flexibility: "Open to remote, hybrid, or on-site roles based on fit"
+  location_flexibility: "Hybrid preferred, or remote anywhere in India. No office-only roles, including in Hyderabad"
 
 location:
   country: "India"
