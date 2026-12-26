@@ -1,5 +1,7 @@
 import { readJsonObject } from "@/lib/json-body";
+import { careerOpsRoot } from "@/lib/career-ops";
 import { draftReferralMessage } from "@/lib/network.mjs";
+import { readCandidate } from "@/lib/referral-people.mjs";
 import {
   loadNetwork,
   createPerson,
@@ -30,11 +32,12 @@ export async function GET(req: Request) {
       return Response.json(data);
     }
     const data = loadNetwork();
+    const { pitch } = readCandidate(careerOpsRoot());
     return Response.json({
       ok: true,
       ...data,
       drafts: Object.fromEntries(
-        (data.referralReady ?? []).map((p) => [p.n, draftReferralMessage(p)]),
+        (data.referralReady ?? []).map((p) => [p.n, draftReferralMessage(p, pitch)]),
       ),
     });
   } catch (err) {
@@ -151,7 +154,7 @@ export async function POST(req: Request) {
       return Response.json({
         ok: true,
         ...data,
-        draft: person ? draftReferralMessage(person) : null,
+        draft: person ? draftReferralMessage(person, readCandidate(careerOpsRoot()).pitch) : null,
       });
     }
 

@@ -1,8 +1,16 @@
+import { REFERRAL_ASKED, withReferralMove } from "./referral-stage.mjs";
+
 /** Stable across status changes, sorting and filtering; not just a row position.
  * @param {{n: string, company: string, role: string, date: string, report: string}} row
  */
 export function applicationKey(row) {
   return JSON.stringify([row.n, row.company, row.role, row.date, row.report]);
+}
+
+/** A row without Notes cannot hold a referral, so only its status moves.
+ * @param {any} row @param {string} status */
+function moved(row, status) {
+  return typeof row.notes === "string" ? withReferralMove(row, status) : { ...row, status };
 }
 
 /** Replay only a confirmed save while the refreshed server snapshot is pending.
@@ -13,7 +21,7 @@ export function applicationKey(row) {
  * @returns {T[]}
  */
 export function applySavedStatus(rows, saved) {
-  return rows.map((row) => applicationKey(row) === saved.key ? { ...row, status: saved.status } : row);
+  return rows.map((row) => applicationKey(row) === saved.key ? moved(row, saved.status) : row);
 }
 
 /** A row changed between the render and the save, so the selection named an
@@ -40,11 +48,14 @@ export function isStaleRowError(error) {
  */
 export async function saveStatus(target, current, next, request = fetch) {
   if (next === current) return null;
+  const referral = next === REFERRAL_ASKED || current === REFERRAL_ASKED;
   const selector = typeof target === "object" && target !== null ? { n: target.n, expectReport: target.report } : { n: target };
-  const response = await request("/api/status", {
+  const response = await request(referral ? "/api/referrals" : "/api/status", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...selector, status: next, ...(current ? { expectStatus: current } : {}) }),
+    body: JSON.stringify(referral
+      ? { action: "move", n: selector.n, from: current, to: next }
+      : { ...selector, status: next, ...(current ? { expectStatus: current } : {}) }),
   });
   const result = await response.json().catch(() => null);
   if (!response.ok) {

@@ -4,6 +4,7 @@ import {
   markReferralPerson,
   runReferralDailyDiscover,
 } from "@/lib/referral-daily-server";
+import { referralJobAction } from "@/lib/referral-people-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,11 +41,17 @@ export async function POST(req: Request) {
     refresh?: boolean;
     fillFunnel?: boolean;
     topUp?: boolean;
+    n?: unknown;
+    from?: unknown;
+    to?: unknown;
   }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
 
   try {
     const action = (body.action || "").toLowerCase();
+    if (action === "people" || action === "find" || action === "move") {
+      return await referralJobAction(action, body.n, body.from, body.to);
+    }
     if (action === "run") {
       const data = await runReferralDailyDiscover({
         refresh: !!body.refresh,

@@ -9,6 +9,7 @@ const FIELD_KEYS = {
   legitimidad: "Legitimacy",
   pdf: "PDF",
   "evaluation scope": "Evaluation scope",
+  "apply route": "Apply route",
 };
 
 const DECISION_LABELS = {

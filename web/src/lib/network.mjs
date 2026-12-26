@@ -11,6 +11,8 @@
  * into data/contacts.tsv stays unambiguous.
  */
 
+import { pickPoints, referralMessage } from "./referral-message.mjs";
+
 export const NETWORK_STAGES = [
   "prospect",
   "requested",
@@ -388,10 +390,15 @@ export function addPerson(people, input, opts = {}) {
   return [...people, person];
 }
 
-export function draftReferralMessage(person, candidateName = "I") {
+/** @param {{name?: string, company?: string} | null | undefined} person @param {import("./referral-message.mjs").ReferralPitch} [pitch] */
+export function draftReferralMessage(person, pitch = { intro: "", portfolio: "", points: [] }) {
   const who = person?.name || "there";
   const company = person?.company || "your team";
-  return `Hi ${who.split(" ")[0]} — hope you're well. I've really valued staying in touch. I'm exploring roles at ${company} and wondered if you'd be open to a referral or intro when the timing is right? Happy to share a short blurb + tailored CV. No pressure either way — thanks either way.`;
+  return referralMessage({
+    opening: `Hi ${who.split(" ")[0]}, hope you're doing well. I'm looking for a role at ${company}.`,
+    points: pickPoints(pitch.points, "", []),
+    pitch,
+  });
 }
 
 /**

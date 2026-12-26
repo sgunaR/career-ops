@@ -89,7 +89,7 @@ test("draftReferralMessage stays personal and non-spammy", () => {
   const msg = draftReferralMessage({ name: "Jane Doe", company: "Acme" });
   assert.match(msg, /Jane/);
   assert.match(msg, /Acme/);
-  assert.match(msg, /No pressure/);
+  assert.match(msg, /grateful for a referral/);
 });
 
 test("ENOENT-shaped empty content is an empty list, not an error", () => {

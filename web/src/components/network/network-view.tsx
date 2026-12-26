@@ -24,7 +24,6 @@ import {
   NETWORK_STAGES,
   NETWORK_TYPES,
   STAGE_LABELS,
-  draftReferralMessage,
   REQUEST_STALE_DAYS,
   LINKEDIN_SENT_INVITES_URL,
 } from "@/lib/network.mjs";
@@ -1209,7 +1208,6 @@ export function NetworkView() {
                             onStage={(stageNext) => void post({ action: "patch", n: p.n, stage: stageNext }, p.n)}
                             onReady={() => void post({ action: "referral-ready", n: p.n }, p.n)}
                             onAsk={() => {
-                              setDraft(draftReferralMessage(p));
                               void post({ action: "ask-referral", n: p.n }, p.n);
                             }}
                           />

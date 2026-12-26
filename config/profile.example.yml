@@ -541,3 +541,15 @@ cover_letter:
 #     cross_role_bucket: "all_EM_roles"
 #     applied_to: ["Senior Software Engineer"]
 #     last_apply_date: "2026-01-01"
+
+# ── Referral message ─────────────────────────────────────────────────────────
+#
+# Used by the web app's "People to ask for a referral" and the Network page.
+# Optional. The three points whose tags best match the job are used. A point is
+# left out when any of its numbers is not in cv.md.
+#
+# referral_message:
+#   intro: "4 years of experience and a B.Sc. in Computer Science"
+#   points:
+#     - text: "Built alerting for 1,000+ devices in production"
+#       tags: [backend, python, postgresql]

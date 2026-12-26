@@ -58,3 +58,10 @@ test("splitSections splits CRLF and CR text it gets directly", () => {
   assert.deepEqual(splitSections(LF.replace(/\n/g, "\r\n")), lf);
   assert.deepEqual(splitSections(LF.replace(/\n/g, "\r")), lf);
 });
+
+test("readReport exposes the apply route from the header only", () => {
+  const md = LF.replace("**Legitimacy:**", "**Apply route:** Refer first — a large employer\n**Legitimacy:**");
+  const route = (text) => readReport(text).fields.find((f) => f.label === "Apply route")?.value;
+  assert.equal(route(md), "Refer first — a large employer");
+  assert.equal(route(LF), undefined);
+});

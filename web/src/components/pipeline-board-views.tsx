@@ -11,6 +11,7 @@ import { applicationKey } from "@/lib/pipeline-status.mjs";
 import { reduceHeldSave } from "@/lib/status-save-hold.mjs";
 import { companyPresentation } from "@/lib/company-presentation.mjs";
 import { groupApplicationsByStatus, timelineApplications } from "@/lib/pipeline-board.mjs";
+import { shownStatus } from "@/lib/referral-stage.mjs";
 import { useT } from "@/components/i18n-provider";
 import { translateStatus } from "@/lib/i18n";
 
@@ -119,7 +120,7 @@ export function PipelineKanbanView({
                       <Badge tone={scoreTone(r.score)}>{r.score || "—"}</Badge>
                       <StatusSelect
                         n={r.n}
-                        current={r.status}
+                        current={shownStatus(r)}
                         inline
                         applicationLabel={`${company.label} — ${r.role} (#${r.n})`}
                         heldSave={heldSaves.get(key)}
@@ -194,7 +195,7 @@ export function PipelineTimelineView({
               <Badge tone={scoreTone(r.score)}>{r.score || "—"}</Badge>
               <StatusSelect
                 n={r.n}
-                current={r.status}
+                current={shownStatus(r)}
                 inline
                 applicationLabel={`${company.label} — ${r.role} (#${r.n})`}
                 heldSave={heldSaves.get(key)}

@@ -85,6 +85,31 @@ Use the web **Network** page (`/network`) — four tabs:
 
 Stored in `data/network.md` (local PII). Never auto-message. Distinct from `/followups` and `contacts.tsv`.
 
+### Apply route tag (2026-12-26)
+
+Every evaluation gets one tag saying how to apply. After `node merge-tracker.mjs` (it needs the tracker row), run:
+
+```bash
+node local/referral-tag.mjs --report NNN [--large] [--ats workday] --write
+```
+
+It saves `**Apply route:**` in the report header and `Route: …` in the tracker note. Show the tag in the summary table I get after a run.
+
+| Tag | When | What I do |
+|-----|------|-----------|
+| **Refer first** | 4.0+ and I have a connection there, or it applies through Workday or Greenhouse, or it is a large employer | Ask someone, wait **at most 3 days**, then apply anyway. If the job closes sooner, apply now |
+| **Apply + refer** | 4.0+ everywhere else | Apply today, then ask someone, giving the job ID and the email I applied with |
+| **Apply directly** | Below 4.0, an agency handles it, or the employer is hidden | No referral effort |
+| **Do not apply** | Below 3.0 | Nothing |
+
+- `--large`: pass it when the employer is big enough to run an employee referral programme (your judgement; roughly 1,000+ staff).
+- `--ats`: pass it when you know which system the Apply button leads to and the report URL is only a job board.
+- Never reapply or use a second email to get a referral. The invite itself still carries no referral ask (see Daily Referral Connects); ask after they accept.
+
+**Referral message style (2026-12-26):** every referral message names the exact role and the employer's job ID when known, gives experience and degree in one line, asks for the referral, says the resume is attached, then lists three results with a number each, the job link and my portfolio. The points live in `referral_message` in `config/profile.yml` and every number must be in `cv.md`. The connection note stays short and carries no ask.
+
+**Referral in the pipeline:** the four route tags (Refer first, Apply + refer, Apply directly, Do not apply) are only labels on Evaluated jobs. **Referral asked** is a tab that only I fill, from the status dropdown; never move a job there unless I say I asked. It is the `Referral asked YYYY-MM-DD` note on an Evaluated row, not a tracker status. Once I apply, the job is simply Applied. When I say I asked for a referral, run `node set-status.mjs --row <tracker#> --keep-status --note "Referral asked YYYY-MM-DD"`.
+
 ### Daily Referral Connects (tactical — separate from Network)
 
 Evaluations tell you *whether* to apply; **Referrals** tells you *who* to connect with today at funnel employers.

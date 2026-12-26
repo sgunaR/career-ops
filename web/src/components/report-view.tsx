@@ -36,6 +36,8 @@ import { reportSpendActions } from "@/lib/report-spend-actions.mjs";
 import { applyPostingUrl } from "@/lib/posting-url.mjs";
 import { PageFrame } from "@/components/page-frame";
 import { RoleChangeRadar } from "@/components/role-change-radar";
+import { ReferralPanel } from "@/components/referral-panel";
+import { applyRoute, referralAskedOn, shownStatus } from "@/lib/referral-stage.mjs";
 import { ApplicationQuestions } from "@/components/answers/application-questions";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n";
@@ -48,6 +50,21 @@ function applyLineDisplay(t: T, line: string): string {
       return t("Below the apply line");
     default:
       return line;
+  }
+}
+
+// What each apply route asks the candidate to do. A tag this map does not know
+// still shows, with its reason and no instruction.
+function applyRouteStep(t: T, tag: string): string | null {
+  switch (tag) {
+    case "Refer first":
+      return t("Ask someone there for a referral. If nobody replies in 3 days, apply anyway.");
+    case "Apply + refer":
+      return t("Apply today, then ask someone there for a referral. Give them the job ID and the email you applied with.");
+    case "Apply directly":
+      return t("Apply without spending time on a referral.");
+    default:
+      return null;
   }
 }
 
@@ -102,6 +119,9 @@ export async function ReportView({
   const archetype = archetypeCaption(field("Archetype"));
   const url = field("URL");
   const decision = field("Decision");
+  const [routeTag, ...routeWhy] = (field("Apply route") ?? "").split(" — ");
+  const routeReason = routeWhy.join(" — ");
+  const routeStep = applyRouteStep(t, routeTag);
   const line = applyLineLabel(score ?? "", meta?.legitimacy);
   const recommended = line === "Recommended";
   const quietApply = applyCtaQuiet({ score, legitimacy: meta?.legitimacy });
@@ -193,12 +213,25 @@ export async function ReportView({
                   {decision && <Badge tone="info">{decision}</Badge>}
                   {meta?.legitimacy && <Badge tone={legitimacyTone(meta.legitimacy)}>{meta.legitimacy}</Badge>}
                 </div>
+                {routeTag && (
+                  <div className="mt-4 border-t border-border pt-3">
+                    <p className="text-sm font-medium text-foreground">
+                      {t("How to apply")}: {routeTag}
+                    </p>
+                    {routeStep && <p className="mt-1 text-sm text-foreground">{routeStep}</p>}
+                    {routeReason && <p className="mt-1 text-xs text-muted">{t("Why: {reason}", { reason: routeReason })}</p>}
+                  </div>
+                )}
                 {reason && <p className="mt-4 text-[15px] font-medium leading-relaxed text-foreground">{reason}</p>}
               </div>
             );
+            // Offered on a refer route, and on any sent application: it is not too late to ask.
+            const referral = app && !/^undisclosed/i.test(app.company) && (/refer/i.test(applyRoute(app.notes) ?? "") || referralAskedOn(app.notes) || app.status === "Applied")
+              ? <ReferralPanel n={id} status={shownStatus(app)} askedOn={referralAskedOn(app.notes)} />
+              : null;
             const actions = (
               <div className="mt-4 flex flex-wrap items-center gap-2.5 print:hidden">
-                {app && <StatusSelect n={id} current={app.status} />}
+                {app && <StatusSelect n={id} current={shownStatus(app)} />}
                 {spend.generateCv && (
                   <GeneratePdfButton n={id} company={app?.company || meta?.title || id} onDisk={disk.exists} />
                 )}
@@ -234,6 +267,7 @@ export async function ReportView({
                 <div className="mt-8 max-w-4xl">
                   {callout}
                   {actions}
+                  {referral}
                   {app && canDelete && (
                     <div className="mt-8 border-t border-border pt-4 print:hidden">
                       <DeleteFromTracker n={id} />
@@ -250,6 +284,7 @@ export async function ReportView({
               <div className="mt-8 max-w-4xl">
                 {callout}
                 {actions}
+                {referral}
                 {app && canDelete && (
                   <div className="mt-8 border-t border-border pt-4 print:hidden">
                     <DeleteFromTracker n={id} />
@@ -330,7 +365,7 @@ export async function ReportView({
           <p>{spend.explanation}</p>
           {app && (
             <div className="mt-4 flex flex-wrap items-center gap-2.5 print:hidden">
-              <StatusSelect n={id} current={app.status} />
+              <StatusSelect n={id} current={shownStatus(app)} />
               {prepLink}
             </div>
           )}

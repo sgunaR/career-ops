@@ -71,12 +71,12 @@ test("per-row search and sort keys are precomputed, not derived per keystroke", 
 test("the tab strip reads precomputed counts, not a scan per tab", () => {
   assert.match(
     src,
-    /const tabCounts = useMemo\(\(\) => pipelineTabCounts\(visibleApplications\), \[visibleApplications\]\)/,
+    /const tabCounts = useMemo\(\(\) => pipelineTabCounts\(stageRows\), \[stageRows\]\)/,
     "tab counts must be memoized on the row list",
   );
   assert.doesNotMatch(
     src,
-    /visibleApplications\s*\.filter\(\s*\(r\)\s*=>\s*rowOnPipelineTab\(r\.status,\s*t\s*\)\s*\)\s*\.length/,
+    /(?:visibleApplications|stageRows)\s*\.filter\(\s*\(r\)\s*=>\s*rowOnPipelineTab\(r\.status,\s*t\s*\)\s*\)\s*\.length/,
     "the strip scans every row once per tab again -- rows x tabs per render, measured at 46 ms",
   );
 });

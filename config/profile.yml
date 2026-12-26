@@ -196,6 +196,32 @@ contact_preferences:
 #   # can inform the CTA wording in `/career-ops contacto`. Keep it one line.
 #   note: "Screens unknown numbers — please email or text first to schedule a call"
 
+# ── Referral message ─────────────────────────────────────────────────────────
+#
+# Used by the job page's "People to ask for a referral" and the Network page.
+# The three points closest to the job are used. A point is left out when any of
+# its numbers is not in cv.md, so change both together.
+
+referral_message:
+  intro: "about 2.5 years of experience and a B.Tech in Computer Science"
+  points:
+    - text: "Built a multi-agent AI code review engine that cut full-repository analysis from 15–20 minutes to 3–5 minutes"
+      tags: [ai, llm, llms, agent, agents, agentic, python, langgraph, crewai, genai, generative ai, software engineer, backend]
+    - text: "Built a FastAPI MCP server that lets AI tools call SAP integrations, with 90%+ accuracy on 50+ test requests"
+      tags: [ai, mcp, fastapi, python, sap, cpi, btp, integration, llm, llms, rag, backend, api, rest]
+    - text: "Co-developed CPI AutoPilot, an AI copilot for SAP on the Chrome Web Store with 90+ users"
+      tags: [full stack, fullstack, react, typescript, javascript, frontend, software engineer, postgresql, sap, cpi]
+    - text: "Co-developed a multi-tenant SaaS app in NestJS, React and PostgreSQL that handles SAP reads of up to 80,000 rows"
+      tags: [full stack, fullstack, node js, nestjs, react, typescript, javascript, postgresql, redis, saas, backend, software engineer]
+    - text: "Wrote reusable Azure DevOps pipeline templates used by 10+ internal applications"
+      tags: [devops, ci cd, azure, azure devops, platform, sre, site reliability, pipelines, yaml, infrastructure, cloud]
+    - text: "Cut a production frontend image from 424 MB to 77 MB, running on Docker and AWS"
+      tags: [devops, docker, aws, nginx, sre, site reliability, platform, infrastructure, cloud, kubernetes]
+    - text: "Merged several MCP services into one backend, cutting cloud spend by about 70%"
+      tags: [cloud, mcp, devops, platform, backend, infrastructure, btp]
+    - text: "Tested SAP integrations across 250+ scenarios, with 99.2% uptime during go-live"
+      tags: [sap, cpi, btp, integration, iflows, sap btp, sap cpi, groovy, consultant]
+
 # ── Outreach / greeting ─────────────────────────────────────────────────────
 #
 # Used by the greeting variant of `/career-ops contacto` (the short first-touch

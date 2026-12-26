@@ -40,6 +40,7 @@ import { translateStatus } from "@/lib/i18n";
 import { rich } from "@/lib/i18n/rich";
 import { emptyStageTabs, scoreCell, scoreLegendSentence, tabMeaning, NO_SCORE_KEY, NO_SCORE_TITLE } from "@/lib/pipeline-legend.mjs";
 import { COMMUTE_LIMITS, commuteFilterFromParams, commuteLabel, commutePasses, type CommuteCell } from "@/lib/pipeline-commute.mjs";
+import { applyRoute, shownStatus, REFERRAL_ASKED, REFERRAL_MEANING, REFERRAL_TAB, ROUTE_TONES } from "@/lib/referral-stage.mjs";
 import { PipelineKanbanView, PipelineTimelineView } from "@/components/pipeline-board-views";
 
 type Tab = (typeof PIPELINE_TABS)[number];
@@ -179,6 +180,7 @@ export function PipelineView({
   const visibleTab = isPending && pendingTab ? pendingTab : tab;
   const pMin = parseFloat(params.get("min") ?? "");
   const minFilter: number | null = Number.isFinite(pMin) ? pMin : null;
+  const refTab = params.get("ref") === REFERRAL_TAB;
   const resolvedSort = resolveSort(params.get("sort"), params.get("dir"), SORT_KEYS, visibleTab);
   const sortKey = resolvedSort.key as SortKey;
   const sortDir = resolvedSort.dir;
@@ -251,7 +253,7 @@ export function PipelineView({
     const observer = new ResizeObserver(place);
     observer.observe(strip);
     return () => observer.disconnect();
-  }, [tab]);
+  }, [tab, refTab]);
 
   useEffect(() => {
     try {
@@ -338,7 +340,7 @@ export function PipelineView({
 
   function applySaved(view: SavedView) {
     setQ(view.q);
-    setParams(viewUpdates(view));
+    setParams({ ...viewUpdates(view), ref: null });
   }
 
   // The table filters on a deferred copy of the search text. The input shows
@@ -444,10 +446,12 @@ export function PipelineView({
   }, []);
   // Tab counts depend on the row list alone, never on the query or the sort.
   const showHidden = params.get("closed") === "1";
-  const tabCounts = useMemo(() => pipelineTabCounts(visibleApplications), [visibleApplications]);
+  // A row under Referral asked has left its stage tab, as with any status.
+  const stageRows = useMemo(() => visibleApplications.filter((r) => shownStatus(r) !== REFERRAL_ASKED), [visibleApplications]);
+  const tabCounts = useMemo(() => pipelineTabCounts(stageRows), [stageRows]);
   const hiddenCounts = useMemo(
-    () => pipelineTabCounts(visibleApplications.filter((r) => isHiddenRow(r, hiddenRows))),
-    [visibleApplications, hiddenRows],
+    () => pipelineTabCounts(stageRows.filter((r) => isHiddenRow(r, hiddenRows))),
+    [stageRows, hiddenRows],
   );
   const tabCountOf = useMemo(() => {
     const counts: Record<string, number> = { INBOX: inboxCount, ALL: listedRows(visibleApplications, hiddenRows, "ALL", showHidden).length };
@@ -463,16 +467,17 @@ export function PipelineView({
         if (Number.isNaN(n) || n < minFilter) return false;
       }
       if (maxCommute != null && !commutePasses(commute?.[r.n], { max: maxCommute, remote: commuteRemote, unknown: commuteUnknown })) return false;
+      if (refTab && shownStatus(r) !== REFERRAL_ASKED) return false;
       return !needle || searchTextOf(r).includes(needle);
     },
-    [minFilter, needle, scoreOf, searchTextOf, commute, maxCommute, commuteRemote, commuteUnknown],
+    [minFilter, needle, scoreOf, searchTextOf, commute, maxCommute, commuteRemote, commuteUnknown, refTab],
   );
 
   const onTab = useMemo(() => {
     if (tab === "INBOX") return [];
     if (tab === "ALL") return visibleApplications;
-    return visibleApplications.filter((r) => rowOnPipelineTab(r.status, tab));
-  }, [visibleApplications, tab]);
+    return stageRows.filter((r) => rowOnPipelineTab(r.status, tab));
+  }, [visibleApplications, stageRows, tab]);
   const tabRows = useMemo(() => listedRows(onTab, hiddenRows, tab, showHidden), [onTab, hiddenRows, tab, showHidden]);
   const hiddenOnTab = tabHidesRows(tab) ? onTab.length - listedRows(onTab, hiddenRows, tab, false).length : 0;
 
@@ -493,6 +498,10 @@ export function PipelineView({
   const cursor = trackerCursorIndex(filteredKeys, cursorAnchor);
   const cursorKey = filteredKeys[cursor] ?? "";
 
+  const askedCount = useMemo(
+    () => listedRows(visibleApplications, hiddenRows, "ALL", showHidden).filter((r) => shownStatus(r) === REFERRAL_ASKED).length,
+    [visibleApplications, hiddenRows, showHidden],
+  );
   const filtering = query !== "" || minFilter != null || maxCommute != null;
   const tabLabel = tab === "ALL" ? null : tab.charAt(0) + tab.slice(1).toLowerCase();
   // The empty state needs the All-tab match count. Memoize it with the same
@@ -540,7 +549,7 @@ export function PipelineView({
       ? empty.heading
       : t("{shown} of {total} shown", { shown: filtered.length, total: tabRows.length });
 
-  const filterKey = `${visibleTab}|${deferredQ}|${sort.key}|${sort.dir}|${minFilter ?? ""}|${maxCommute ?? ""}|${commuteRemote}|${commuteUnknown}|${filtered.length}`;
+  const filterKey = `${visibleTab}|${deferredQ}|${sort.key}|${sort.dir}|${minFilter ?? ""}|${maxCommute ?? ""}|${commuteRemote}|${commuteUnknown}|${refTab}|${filtered.length}`;
   const [windowState, setWindowState] = useState<{ key: string; span: { start: number; end: number } } | null>(null);
   // Until the next measurement after a filter change, keep the last measured
   // rows (fitted to the new count) so a row on screen keeps its editor state.
@@ -658,7 +667,7 @@ export function PipelineView({
     setBulkBusy(true);
     setBulkError("");
     try {
-      const { saved, failed } = await saveStatuses(write, status);
+      const { saved, failed } = await saveStatuses(write.map((row) => ({ n: row.n, status: shownStatus(row) })), status);
       const notSaved = [
         ...failed,
         ...inFlight.map((row) => ({ n: row.n, error: t("a status save is already in progress") })),
@@ -996,7 +1005,7 @@ export function PipelineView({
           </label>
         )}
         {views.map((view) => {
-          const active = view.tab === tab && view.q === q && view.min === minFilter && view.sort === sort.key && view.dir === sort.dir;
+          const active = view.tab === tab && view.q === q && view.min === minFilter && view.sort === sort.key && view.dir === sort.dir && !refTab;
           return (
             <span key={view.name} className={cn("inline-flex items-center rounded-full border", active ? "border-brand/40 bg-brand-soft" : "border-border bg-surface/60")}>
               <button type="button" onClick={() => applySaved(view)} className="px-2.5 py-1 text-xs font-medium text-foreground">
@@ -1048,19 +1057,20 @@ export function PipelineView({
                   : (tabCounts.get(tabKey) ?? 0) - (hiddenCounts.get(tabKey) ?? 0);
           if (tabKey === "OTHER" && count === 0 && visibleTab !== "OTHER") return null;
           if (!showEmptyTabs && emptyTabs.includes(tabKey)) return null;
-          return (
+          const open = visibleTab === tabKey && !refTab;
+          const button = (
             <button
               key={tabKey}
               type="button"
-              ref={tab === tabKey ? activeTab : undefined}
-              aria-pressed={visibleTab === tabKey}
+              ref={tab === tabKey && !refTab ? activeTab : undefined}
+              aria-pressed={open}
               title={tabMeaning(tabKey)}
-              onClick={() => setParams({ tab: tabKey === "INBOX" ? null : tabKey })}
+              onClick={() => setParams({ tab: tabKey === "INBOX" ? null : tabKey, ref: null })}
               className={cn(
                 // gap-1, not a whitespace text node: flex containers drop
                 // whitespace-only anonymous items, which rendered "INBOX0".
                 "-mb-px inline-flex shrink-0 items-center justify-center gap-1 border-b-2 px-3 py-2 text-xs font-medium transition-colors max-sm:min-h-[44px]",
-                visibleTab === tabKey
+                open
                   ? "border-brand text-foreground"
                   : count === 0
                     ? "border-transparent text-faint hover:text-foreground"
@@ -1070,6 +1080,27 @@ export function PipelineView({
               {tabKey} <span className="text-faint tabular-nums">{count}</span>
             </button>
           );
+          if (tabKey !== "EVALUATED") return button;
+          return [button, (
+            <button
+              key={REFERRAL_TAB}
+              type="button"
+              ref={refTab ? activeTab : undefined}
+              aria-pressed={refTab}
+              title={t(REFERRAL_MEANING)}
+              onClick={() => setParams({ ref: REFERRAL_TAB, tab: "ALL" })}
+              className={cn(
+                "-mb-px inline-flex shrink-0 items-center justify-center gap-1 border-b-2 px-3 py-2 text-xs font-medium uppercase transition-colors max-sm:min-h-[44px]",
+                refTab
+                  ? "border-brand text-foreground"
+                  : askedCount === 0
+                    ? "border-transparent text-faint hover:text-foreground"
+                    : "border-transparent text-muted hover:text-foreground",
+              )}
+            >
+              {t(REFERRAL_ASKED)} <span className="text-faint tabular-nums">{askedCount}</span>
+            </button>
+          )];
         })}
         {emptyTabs.length > 0 && (
           <button
@@ -1083,7 +1114,7 @@ export function PipelineView({
         )}
       </div>
 
-      {tab !== "INBOX" && hiddenOnTab > 0 && (
+      {tab !== "INBOX" && !refTab && hiddenOnTab > 0 && (
         <button
           type="button"
           aria-pressed={showHidden}
@@ -1098,7 +1129,8 @@ export function PipelineView({
       <details className="group mt-2 text-[13px] text-muted">
         <summary className="flex cursor-pointer list-none items-baseline gap-2 py-1 max-sm:min-h-[44px] max-sm:items-center">
           <span className="min-w-0 flex-1">
-            <span className="font-medium text-foreground">{visibleTab}:</span> {tabMeaning(visibleTab)}
+            <span className="font-medium uppercase text-foreground">{refTab ? t(REFERRAL_ASKED) : visibleTab}:</span>{" "}
+            {refTab ? t(REFERRAL_MEANING) : tabMeaning(visibleTab)}
           </span>
           <span className="shrink-0 text-xs text-brand-text group-open:hidden">What do these mean?</span>
           <span className="hidden shrink-0 text-xs text-brand-text group-open:inline">Hide key</span>
@@ -1172,7 +1204,7 @@ export function PipelineView({
             className="rounded-md border border-border bg-surface px-2 py-1 text-sm"
           >
             <option value="">{t("Set status…")}</option>
-            {CANONICAL_STATES.map((s) => (
+            {CANONICAL_STATES.flatMap((s) => (s === "Evaluated" ? [s, REFERRAL_ASKED] : [s])).map((s) => (
               <option key={s} value={s}>{translateStatus(t, s)}</option>
             ))}
           </select>
@@ -1378,6 +1410,13 @@ export function PipelineView({
           </table>
         </div>
         )
+      ) : refTab ? (
+        <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-12 text-center">
+          <h2 className="font-display text-lg">{t("No jobs here under {category}", { category: t(REFERRAL_ASKED) })}</h2>
+          <button type="button" onClick={() => setParams({ ref: null })} className="mt-4 rounded-md border border-brand/40 bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand-text hover:bg-brand/15">
+            {t("Show all jobs")}
+          </button>
+        </div>
       ) : trackerEmptyMessage({ shape: trackerShape, query, min: minFilter, tab }).kind === "filtered" ? (
         <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-12 text-center">
           <h2 className="font-display text-lg">{empty?.heading}</h2>
@@ -1447,6 +1486,8 @@ const TrackerRow = memo(function TrackerRow({
   const key = applicationKey(r);
   const detailHref = `/pipeline/${encodeURIComponent(r.n)}${detailQuery ? `?${detailQuery}` : ""}`;
   const posting = postingHref(r.url);
+  // The evaluation's advice matters until the candidate acts on it.
+  const route = shownStatus(r) === "Evaluated" ? applyRoute(r.notes) : null;
   const open = (event: MouseEvent<HTMLAnchorElement>) => onOpen(event, r.n);
   const arm = (event: PointerEvent<HTMLAnchorElement>) => onArm(event, r.n);
   return (
@@ -1475,6 +1516,7 @@ const TrackerRow = memo(function TrackerRow({
       </td>
       <td className="min-w-0 px-4 py-3 text-muted min-[1440px]:overflow-hidden">
         <div className="flex min-w-0 items-center gap-2">
+          {route && <Badge className="shrink-0 whitespace-nowrap" tone={ROUTE_TONES[route]}>{t(route)}</Badge>}
           <Link href={detailHref} tabIndex={-1} onPointerDown={arm} onClick={open} className="block max-w-72 truncate min-[1440px]:min-w-[8rem] min-[1440px]:flex-1 min-[1440px]:max-w-none" title={r.role}>{r.role}</Link>
           {r.closesAt ? (
             <span className="whitespace-nowrap text-faint tabular-nums">{t("Closes {date}", { date: r.closesAt })}</span>
@@ -1506,7 +1548,7 @@ const TrackerRow = memo(function TrackerRow({
       <td className="whitespace-nowrap px-4 py-3 text-muted">
         <StatusSelect
           n={r.n}
-          current={r.status}
+          current={shownStatus(r)}
           inline
           applicationLabel={`${company.label} — ${r.role} (#${r.n})`}
           heldSave={heldSave}

@@ -10,6 +10,10 @@ import { appliedWriteAllowed, statusEditAction } from "@/lib/applied-confirm.mjs
 import { savedLabel, statusFeedback } from "@/lib/status-feedback.mjs";
 import { useT } from "@/components/i18n-provider";
 import { translateStatus } from "@/lib/i18n";
+import { REFERRAL_ASKED } from "@/lib/referral-stage.mjs";
+
+// "Referral asked" sits after Evaluated, where a job moves from.
+const CHOICES: readonly string[] = CANONICAL_STATES.flatMap((s) => (s === "Evaluated" ? [s, REFERRAL_ASKED] : [s]));
 
 // Status writeback control. Updates the existing tracker row (status cell) via
 // /api/status — never adds rows. Reverts on failure; confirms with the
@@ -186,7 +190,7 @@ function StatusEditor({ n, current, inline = false, applicationLabel, onSaved, h
 
   const shown = heldPending ? heldPending : pendingApplied ? status : inline && !busy ? current : status;
   const appliedAsk = appliedWriteAllowed({ status: "Applied", confirmed: false });
-  const known = (CANONICAL_STATES as readonly string[]).includes(shown);
+  const known = CHOICES.includes(shown);
   const buttonClass = "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-brand-text focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50 max-sm:size-11";
   const control = (
     <select
@@ -210,7 +214,7 @@ function StatusEditor({ n, current, inline = false, applicationLabel, onSaved, h
       )}
     >
       {!known && <option value={shown}>{shown}</option>}
-      {CANONICAL_STATES.map((s) => <option key={s} value={s}>{translateStatus(t, s)}</option>)}
+      {CHOICES.map((s) => <option key={s} value={s}>{translateStatus(t, s)}</option>)}
     </select>
   );
   return (

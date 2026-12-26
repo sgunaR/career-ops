@@ -32,5 +32,8 @@ test("pipeline-view skips # and role report links in the tab order", () => {
 });
 
 test("pipeline tabs expose aria-pressed for the active tab", () => {
-  assert.match(src, /aria-pressed=\{visibleTab === (?:t|tabKey)\}/);
+  // Referral asked lists its rows from All, so All is not the pressed tab then.
+  assert.match(src, /const open = visibleTab === tabKey && !refTab;/);
+  assert.match(src, /aria-pressed=\{open\}/);
+  assert.match(src, /aria-pressed=\{refTab\}/);
 });

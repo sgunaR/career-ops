@@ -11,9 +11,11 @@
  *   node referral-daily.mjs fill [--json] [--batch N]   # ≥3 mid-level peers per funnel company
  *   node referral-daily.mjs mark --linkedin <url> --status invited|connected|skip|pending [--note text]
  *   node referral-daily.mjs status [--json]
+ *   node referral-daily.mjs people --n <tracker#> [--find] [--json]   # who to ask for one job; --find runs a LinkedIn search
  */
 
 import { readFileSync } from "node:fs";
+import { writeFileAtomic } from "./tracker-utils.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getCareerOpsRoot } from "./path-resolver.mjs";
@@ -55,6 +57,7 @@ import {
   todayISO,
   writeDailySection,
 } from "./web/src/lib/referral-daily.mjs";
+import { findReferralPeople, loadReferralPeople } from "./web/src/lib/referral-people.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const codeRoot = __dirname;
@@ -72,7 +75,7 @@ function flagValue(argv, name) {
 function readApps(dataRoot) {
   const tracker = resolveTrackerPath(dataRoot, process.env);
   const text = readFileSync(tracker, "utf8");
-  return parseApplications(text);
+  return parseApplications(text, dataRoot, codeRoot);
 }
 
 function readBlacklist(dataRoot) {
@@ -353,6 +356,26 @@ function cmdStatus(dataRoot, asJson) {
   }
 }
 
+async function cmdPeople(dataRoot, asJson, argv) {
+  const n = flagValue(argv, "--n");
+  const app = readApps(dataRoot).find((a) => String(a.n) === n);
+  if (!app) {
+    console.error(n ? `No tracker row ${n}` : "Usage: node referral-daily.mjs people --n <tracker#> [--find] [--json]");
+    process.exitCode = 1;
+    return;
+  }
+  const file = /\((?:\.\.\/)?(reports\/[^)]+\.md)\)/.exec(app.report)?.[1];
+  const report = file ? readFileSync(path.join(dataRoot, file), "utf8") : "";
+  const result = flag(argv, "--find")
+    ? await findReferralPeople({ dataRoot, codeRoot, app, report, day: todayISO(), writeFile: writeFileAtomic })
+    : loadReferralPeople(dataRoot, app, report);
+  if (asJson) return console.log(JSON.stringify(result, null, 2));
+  if (result.error) console.error(result.error);
+  console.log(`#${app.n} ${app.company} — ${app.role}: ${result.people.length} people${result.foundAt ? ` (searched ${result.foundAt})` : ""}`);
+  for (const p of result.people) console.log(`  • ${p.name} — ${p.headline}\n    ${p.why.join(" · ")}\n    ${p.linkedin}`);
+  if (!result.people.length) for (const s of result.searches) console.log(`  ${s.label.replace("{title}", s.title)}: ${s.query}\n    ${s.url}`);
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const asJson = flag(argv, "--json");
@@ -366,12 +389,13 @@ async function main() {
   else if (cmd === "fill") await cmdFill(dataRoot, asJson, argv);
   else if (cmd === "mark") cmdMark(dataRoot, argv);
   else if (cmd === "status") cmdStatus(dataRoot, asJson);
+  else if (cmd === "people") await cmdPeople(dataRoot, asJson, argv);
   else if (cmd === "compact") {
     compactReferralConnectsFile(dataRoot);
     if (asJson) console.log(JSON.stringify({ ok: true, compact: true }));
     else console.log("Compacted data/referral-connects.md");
   } else {
-    console.error("Unknown command. Use: plan | run | fill | mark | status");
+    console.error("Unknown command. Use: plan | run | fill | mark | status | people");
     process.exitCode = 1;
   }
 }
